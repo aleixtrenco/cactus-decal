@@ -28,7 +28,7 @@ import {
 } from '../data/pricing'
 import { decodeConfig, encodeConfig } from '../lib/share'
 import { ensureAssets, loadImage } from '../lib/graphics'
-import { STEPS, platesOnly, priceInput, useConfig, type PlasticsId } from '../store/config'
+import { STEPS, defaultConfig, platesOnly, priceInput, savedKit, useConfig, type PlasticsId } from '../store/config'
 import type { StageApi, View } from '../three/Stage'
 
 const STEP_VIEW: View[] = ['three-quarter', 'right', 'three-quarter', 'three-quarter']
@@ -59,7 +59,16 @@ export default function Configurator() {
     if (d) {
       const c = decodeConfig(d)
       if (c) load(c)
+    } else if (!kit) {
+      // Pick up the kit this customer was designing on this device.
+      const saved = savedKit()
+      if (saved && JSON.stringify(saved.config) !== JSON.stringify(defaultConfig())) {
+        load(saved.config)
+        setToast('Welcome back: your last design was restored.')
+      }
     }
+    // The restored kit is where undo starts.
+    useConfig.setState({ past: [], future: [] })
     // Only on first load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -88,6 +97,36 @@ export default function Configurator() {
     setStep(Math.max(0, Math.min(STEPS.length - 1, n)))
     document.querySelector('.panel-body')?.scrollTo({ top: 0 })
     if (window.innerWidth <= 960) document.querySelector('.panel')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  // Undo / redo from the keyboard, unless typing in a field.
+  const { undo, redo, reset, past, future } = useConfig()
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('input, textarea, select, [contenteditable]')) return
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' && e.key.toLowerCase() !== 'y') return
+      e.preventDefault()
+      if (e.key.toLowerCase() === 'y' || e.shiftKey) redo()
+      else undo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo])
+  // A design in progress is saved on this device, but leaving still asks.
+  const dirty = past.length > 0
+  useEffect(() => {
+    if (!dirty) return
+    const onLeave = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onLeave)
+    return () => window.removeEventListener('beforeunload', onLeave)
+  }, [dirty])
+  const startOver = () => {
+    if (!confirm('Start again with an empty kit? You can still undo this.')) return
+    reset()
   }
 
   const onApi = useCallback((api: StageApi) => (stageApi.current = api), [])
@@ -154,6 +193,17 @@ export default function Configurator() {
               </AnimatePresence>
             </div>
             <div className="viewer-tools">
+              <div className="history" role="group" aria-label="History">
+                <button className="icon-btn" onClick={undo} disabled={!past.length} aria-label="Undo" title="Undo (Ctrl+Z)">
+                  <Icon name="undo" />
+                </button>
+                <button className="icon-btn" onClick={redo} disabled={!future.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">
+                  <Icon name="redo" />
+                </button>
+                <button className="icon-btn" onClick={startOver} aria-label="Start again" title="Start again">
+                  <Icon name="reset" />
+                </button>
+              </div>
               <button className="icon-btn" onClick={snapshot} aria-label="Download a picture of this view" title="Download picture">
                 <Icon name="camera" />
               </button>

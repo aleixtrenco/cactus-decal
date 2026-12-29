@@ -1,4 +1,5 @@
 import { parsePaint } from '../lib/paint.js'
+import { parsePattern, PATTERNS } from './patterns.js'
 import type { FontId } from './fontIds.js'
 export type DesignId = 'factory' | 'sugar' | 'retro' | 'speedblock' | 'ysplit' | 'chrome' | 'claw' | 'checkmate' | 'tidal' | 'dune' | 'saguaro' | 'shamal' | 'falcon' | 'hex' | 'mirage' | 'camo' | 'clean' | 'blank'
 
@@ -135,8 +136,10 @@ export const SWATCHES: Swatch[] = [
 
 export const NEON_HEXES = new Set(SWATCHES.filter((s) => s.neon).map((s) => s.hex))
 export const swatchName = (paint: string) => {
+  const pt = parsePattern(paint)
   const q = parsePaint(paint)
   const name = (hex: string) => SWATCHES.find((s) => s.hex.toLowerCase() === hex.toLowerCase())?.name ?? hex.toUpperCase()
+  if (pt) return `${PATTERNS[pt.id].label} · ${name(pt.hex)}`
   return q.kind === 'solid' ? name(q.hex) : `${name(q.a)} → ${name(q.b)}`
 }
 

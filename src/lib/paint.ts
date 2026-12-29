@@ -1,6 +1,10 @@
 // A "paint" is how every colour in a design is stored: either a plain hex
 // colour ("#ff6a13") or a linear gradient ("lg(#ff6a13,#ffd200,90)", angle
-// in degrees, 0 = left to right, 90 = bottom to top).
+// in degrees, 0 = left to right, 90 = bottom to top). A design's colour zones
+// can also hold a pattern ("pt(carbon,#ff6a13)", see data/patterns.ts);
+// everywhere else a pattern counts as its colour.
+
+import { parsePattern, patternTileSvg } from '../data/patterns.js'
 
 export type Paint = string
 
@@ -9,6 +13,8 @@ export type ParsedPaint = { kind: 'solid'; hex: string } | { kind: 'linear'; a: 
 const HEX = /^#[0-9a-f]{6}$/i
 
 export function parsePaint(p: Paint): ParsedPaint {
+  const pt = parsePattern(p)
+  if (pt) return { kind: 'solid', hex: pt.hex }
   const m = /^lg\((#[0-9a-f]{6}),(#[0-9a-f]{6}),(-?\d+(?:\.\d+)?)\)$/i.exec(p)
   if (m) return { kind: 'linear', a: m[1], b: m[2], angle: +m[3] }
   return { kind: 'solid', hex: HEX.test(p) ? p : '#101010' }
@@ -57,6 +63,8 @@ export function paintStyle(ctx: GradientMaker, p: Paint, box: Box): string | Can
 
 // CSS background for previews of a paint.
 export function paintCss(p: Paint) {
+  const pt = parsePattern(p)
+  if (pt) return `url("data:image/svg+xml,${encodeURIComponent(patternTileSvg(pt.id, pt.hex, 0.75))}") ${pt.hex}`
   const q = parsePaint(p)
   return q.kind === 'solid' ? q.hex : `linear-gradient(${90 - q.angle}deg, ${q.a}, ${q.b})`
 }

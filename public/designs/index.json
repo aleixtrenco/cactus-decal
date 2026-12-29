@@ -1,0 +1,54 @@
+[
+  {
+    "id": "cactus-spine",
+    "name": "Cactus Spine",
+    "blurb": "Saw-tooth spine across the shrouds and side plates, grey tail",
+    "tags": ["green", "black", "aggressive"],
+    "price": 0,
+    "popularity": 90,
+    "bestseller": true,
+    "template": "ktm-sx-23",
+    "svg": "/designs/cactus-spine.svg",
+    "zones": [
+      { "id": "base", "label": "Base colour", "color": "#141414" },
+      { "id": "a1", "label": "Accent colour 1", "color": "#5fae2e" },
+      { "id": "a2", "label": "Accent colour 2", "color": "#f3f3f3" },
+      { "id": "a3", "label": "Accent colour 3", "color": "#7d828a" }
+    ],
+    "rider": { "numberColor": "#f3f3f3", "nameColor": "#5fae2e" }
+  },
+  {
+    "id": "sidewinder",
+    "name": "Sidewinder",
+    "blurb": "One rising band with a pin stripe and chevrons",
+    "tags": ["red", "white", "classic"],
+    "price": 0,
+    "popularity": 70,
+    "template": "ktm-sx-23",
+    "svg": "/designs/sidewinder.svg",
+    "zones": [
+      { "id": "base", "label": "Base colour", "color": "#f2f2f2" },
+      { "id": "a1", "label": "Accent colour 1", "color": "#e4002b" },
+      { "id": "a2", "label": "Accent colour 2", "color": "#111111" },
+      { "id": "a3", "label": "Accent colour 3", "color": "#ffc400" }
+    ],
+    "rider": { "numberColor": "#111111", "nameColor": "#e4002b" }
+  },
+  {
+    "id": "dune-line",
+    "name": "Dune Line",
+    "blurb": "Layered desert waves in sand and rust",
+    "tags": ["sand", "brown", "desert"],
+    "price": 40,
+    "popularity": 50,
+    "template": "ktm-sx-23",
+    "svg": "/designs/dune-line.svg",
+    "zones": [
+      { "id": "base", "label": "Base colour", "color": "#e3cf9f" },
+      { "id": "a1", "label": "Accent colour 1", "color": "#c2783a" },
+      { "id": "a2", "label": "Accent colour 2", "color": "#4a3a28" },
+      { "id": "a3", "label": "Accent colour 3", "color": "#fbfaf5" }
+    ],
+    "rider": { "numberColor": "#4a3a28", "nameColor": "#4a3a28" }
+  }
+]

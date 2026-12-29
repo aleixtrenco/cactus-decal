@@ -8,6 +8,7 @@ import { FONTS, fontById, loadFontFaces, type FontId } from '../data/fonts'
 import { pieceIdOf, type KitConfig, type Layer, type LayerPanel, type RiderPlace, type RiderText } from '../store/config'
 import { firstColor, paintStyle, type Box, type Paint } from './paint'
 import { SHAPES } from './shapes2d'
+import { designArtFor, ensureDesignArt } from './kitDesigns'
 import { tracePath, type Seg } from './shapes'
 import { apply as applyM6, invert as invertM6, panelsFor, type PanelSet, type TemplatePiece } from './templates'
 
@@ -1208,6 +1209,7 @@ export async function ensureAssets(cfg: KitConfig) {
   await Promise.all([
     loadFontFaces(['italic', 'block', 'wide', cfg.rider.font, ...cfg.layers.map((l) => l.font)]),
     document.fonts.load('700 40px "Saira"'),
+    ensureDesignArt(cfg).catch(() => null),
     ...cfg.logos.map((l) => loadImage(l.src).catch(() => null)),
     ...cfg.layers.filter((l) => l.src).map((l) => loadImage(l.src!).catch(() => null)),
   ])
@@ -1347,23 +1349,29 @@ export function pieceFrame(l: Layer, bbox: { x: number; y: number; w: number; h:
 // units to the context.
 export function drawFitArt(ctx: CanvasRenderingContext2D, cfg: KitConfig, piece: TemplatePiece, base: M6) {
   const ls = cfg.layers.filter((l) => l.fit && l.panel === `p${piece.id}` && l.src)
-  if (!ls.length) return
+  // The base design's artwork for this piece comes first, uploads on top.
+  const design = designArtFor(cfg)?.get(piece.id)
+  if (!ls.length && !design) return
   ctx.save()
   ctx.setTransform(base[0], base[1], base[2], base[3], base[4], base[5])
   ctx.beginPath()
   piece.outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
   ctx.closePath()
   ctx.clip()
+  const fit = (img: HTMLImageElement | HTMLCanvasElement, iw: number, ih: number, alpha: number) => {
+    const { x, y, w, h } = piece.bbox
+    let sx = w / iw
+    let sy = h / ih
+    if (sx > sy * 1.4) sy = sx / 1.4
+    if (sy > sx * 1.4) sx = sy / 1.4
+    ctx.globalAlpha = alpha
+    ctx.drawImage(img as HTMLImageElement, x + w / 2 - (iw * sx) / 2, y + h / 2 - (ih * sy) / 2, iw * sx, ih * sy)
+  }
+  if (design) fit(design, design.width, design.height, 1)
   for (const l of ls) {
     const img = imageCache.get(l.src!)
     if (!img?.complete || !img.naturalWidth) continue
-    const { x, y, w, h } = piece.bbox
-    let sx = w / img.naturalWidth
-    let sy = h / img.naturalHeight
-    if (sx > sy * 1.4) sy = sx / 1.4
-    if (sy > sx * 1.4) sx = sy / 1.4
-    ctx.globalAlpha = l.opacity
-    ctx.drawImage(img, x + w / 2 - (img.naturalWidth * sx) / 2, y + h / 2 - (img.naturalHeight * sy) / 2, img.naturalWidth * sx, img.naturalHeight * sy)
+    fit(img, img.naturalWidth, img.naturalHeight, l.opacity)
   }
   ctx.restore()
 }

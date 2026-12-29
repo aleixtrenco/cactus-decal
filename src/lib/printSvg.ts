@@ -254,8 +254,10 @@ class SvgRecorder {
     const stroke = typeof this.s.strokeStyle === 'string' ? this.s.strokeStyle : this.paint(this.s.strokeStyle)
     this.text(t, x, y, 'none', `stroke="${stroke}" stroke-width="${n(this.s.lineWidth)}" stroke-linejoin="${this.s.lineJoin}"`)
   }
-  drawImage(img: HTMLImageElement, x: number, y: number, w: number, h: number) {
-    this.out.push(`<image href="${esc(img.src)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" transform="${mstr(this.s.m)}"${this.alpha()}/>`)
+  drawImage(img: HTMLImageElement | HTMLCanvasElement, x: number, y: number, w: number, h: number) {
+    // Canvases (a base design's pieces) are embedded as PNG.
+    const src = 'src' in img ? img.src : img.toDataURL('image/png')
+    this.out.push(`<image href="${esc(src)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" transform="${mstr(this.s.m)}"${this.alpha()}/>`)
   }
 }
 

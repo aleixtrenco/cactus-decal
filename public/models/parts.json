@@ -1,0 +1,6 @@
+{
+  "honda-crf.glb": { "frame": ["METAL"], "rims": ["RIMS"], "forkUpper": ["FORK"], "forkLower": ["FORK_LOWERS"], "seat": ["SEAT"] },
+  "ktm-sxf.glb": { "seat": ["Seat"] },
+  "ktm-exc.glb": { "frame": ["Orange Metal"], "swingarm": ["Dull Aluminium"], "seat": ["Black Seat"] },
+  "husq-tcfc-16.glb": { "rims": ["mat_rim277_001"] }
+}

@@ -11,6 +11,7 @@
 import { useLoader, useThree } from '@react-three/fiber'
 import { use, useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
+import { loadModelParts, partsOfModel, useModelParts } from '../data/bikeParts'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
@@ -663,6 +664,36 @@ export default function RealBike({ cfg, template, stock = false, badge }: { cfg:
   useEffect(() => {
     P.uniforms.uPlastic.value.set(plasticsHex(cfg))
   }, [cfg, P])
+
+  // Preview-only colours of the bike itself (frame, rims, ...).
+  const partMap = useModelParts((s) => s.map)
+  useEffect(() => {
+    loadModelParts()
+  }, [])
+  const bikeColors = cfg.bikeColors
+  useEffect(() => {
+    const parts = partsOfModel(partMap, template.model.url)
+    const want = new Map<string, string>()
+    for (const [part, names] of Object.entries(parts)) for (const n of names) if (bikeColors?.[part]) want.set(n, bikeColors[part]!)
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      for (const m of [mesh.material].flat() as THREE.MeshStandardMaterial[]) {
+        if (!m.color) continue
+        m.userData.stock ??= { color: m.color.clone(), map: m.map }
+        const hex = want.get(m.name)
+        if (hex) {
+          m.color.set(hex)
+          // A texture would tint the new colour: plain paint instead.
+          m.map = null
+        } else {
+          m.color.copy(m.userData.stock.color)
+          m.map = m.userData.stock.map
+        }
+        m.needsUpdate = true
+      }
+    })
+  }, [root, partMap, bikeColors, template.model.url])
 
   useEffect(() => {
     const f = FINISH[cfg.finish]

@@ -11,6 +11,7 @@ import { SHAPES, SHAPE_IDS } from '../lib/shapes2d'
 import { platesOnly, useConfig, type Layer, type LayerPanel, type ShapeId } from '../store/config'
 import ColorField from './ColorField'
 import Icon from './Icon'
+import { BaseDesign, BikeColours, ZoneColours } from './KitDesignPanel'
 
 function ShapeIcon({ id }: { id: ShapeId }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -387,6 +388,7 @@ export default function DesignStep() {
       <h2>Design</h2>
       <p className="lead">Click any piece on the template to work on it. Colour it, then add shapes, text, logos or photos. Drag, resize and turn them on the template; the 3D bike updates as you go.</p>
 
+      <BaseDesign />
       <ImportDesign />
 
       <div className="editing-now" aria-live="polite">
@@ -407,7 +409,9 @@ export default function DesignStep() {
         </div>
       )}
 
-      <PartColour panel={panel} />
+      <ZoneColours panel={panel} partName={name(panel)} />
+      {/* With a base design the design's zones colour the parts. */}
+      {!config.kitDesign && <PartColour panel={panel} />}
       <PartAreas panel={panel} />
 
       <div className="group">
@@ -593,6 +597,7 @@ export default function DesignStep() {
         </div>
       )}
       <RiderFields />
+      <BikeColours />
       <p className="note">
         Photos are printed as images. For the sharpest result, upload the largest version you have; we check every file before printing. Colours with a ring are neon inks (+ {formatAED(NEON_SURCHARGE)} once
         per kit).
