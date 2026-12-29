@@ -27,6 +27,7 @@ import {
   type MaterialId,
 } from '../data/pricing'
 import { decodeConfig, encodeConfig } from '../lib/share'
+import { lowResLayers } from '../lib/placement'
 import { ensureAssets, loadImage } from '../lib/graphics'
 import { STEPS, defaultConfig, platesOnly, priceInput, savedKit, useConfig, type PlasticsId } from '../store/config'
 import type { StageApi, View } from '../three/Stage'
@@ -609,6 +610,9 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
     onToast('Proof downloaded')
   }
 
+  const blurry = lowResLayers(config.layers, template, config)
+  const logoNames = [...config.logos.map((l) => l.name), ...config.layers.filter((l) => l.logo).map((l) => l.name ?? 'Logo')]
+
   const checkout = async () => {
     setBusy(true)
     setError(null)
@@ -634,7 +638,8 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
       }
       const storedLayers = []
       for (const l of layers) {
-        if (l.kind !== 'image' || !l.src) {
+        // Library logos are our own files: sent by reference, not uploaded.
+        if (l.kind !== 'image' || !l.src || !l.src.startsWith('data:')) {
           storedLayers.push(l)
           continue
         }
@@ -668,6 +673,11 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
   return (
     <>
       <StepHead title="Review" lead="Check your proof carefully. This is what we print." />
+      {blurry.length > 0 && (
+        <p className="res bad" role="alert" style={{ marginBottom: 16 }}>
+          {blurry.length === 1 ? `“${blurry[0].name}” is` : `${blurry.length} images are`} too small to print sharply at the size placed. Go back to Design to upload a larger file, or make {blurry.length === 1 ? 'it' : 'them'} smaller.
+        </p>
+      )}
       <div className="group">
         <figure className="template-proof">
           {proof ? <img src={proof} alt={`Print template of your design for the ${bike.make} ${bike.model}`} /> : <div className="proof-wait">Preparing your print template…</div>}
@@ -691,7 +701,7 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
             </tr>
             <tr>
               <th scope="row">Logos</th>
-              <td colSpan={2}>{config.logos.length ? config.logos.map((l) => l.name).join(', ') : 'None'}</td>
+              <td colSpan={2}>{logoNames.length ? logoNames.join(', ') : 'None'}</td>
             </tr>
             {lines.map((l) => (
               <tr key={l.label}>

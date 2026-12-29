@@ -676,6 +676,9 @@ export default function TemplateDesigner({ interactive = true }: { interactive?:
               <button onClick={() => moveLayer(sel.id, -1)} aria-label="Send backward" title="Send backward">
                 <Icon name="down" size={16} />
               </button>
+              <button onClick={() => updateLayer(sel.id, { flip: !sel.flip })} aria-label="Mirror" title="Mirror" aria-pressed={!!sel.flip}>
+                <Icon name="flip" size={16} />
+              </button>
               <button onClick={() => duplicateLayer(sel.id)} aria-label="Duplicate" title="Duplicate">
                 <Icon name="layers" size={16} />
               </button>

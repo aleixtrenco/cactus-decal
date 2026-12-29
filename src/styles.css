@@ -3541,3 +3541,174 @@ img.render {
 .gallery-tools .chips .chip {
   flex: none;
 }
+
+/* ---------- Design tabs, logos, ID ---------- */
+
+.design-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  margin: 4px 0 18px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.design-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 6px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.design-tabs button[aria-selected='true'] {
+  background: var(--ink-3);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.design-tabs button[aria-selected='true'] svg {
+  color: var(--cactus);
+}
+.group-label .link-btn {
+  margin-left: auto;
+  font-size: 0.75rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.hint {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin: 8px 0 0;
+}
+.logo-library {
+  margin: 12px 0 4px;
+  padding: 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.lib-cats {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 10px;
+}
+.lib-cats .chip {
+  flex: none;
+}
+.lib-cats .count {
+  opacity: 0.6;
+  margin-left: 4px;
+}
+.logo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.logo-pick {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 8px 6px;
+  background: repeating-conic-gradient(#2a2d25 0 25%, #22251e 0 50%) 0 0 / 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+.logo-pick:hover {
+  border-color: var(--cactus);
+  color: var(--text);
+}
+.logo-pick img {
+  width: 100%;
+  height: 48px;
+  object-fit: contain;
+}
+.spot-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.spot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.spot span {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.spot[aria-pressed='true'] {
+  border-color: var(--cactus);
+}
+.spot[aria-pressed='true'] span {
+  color: var(--cactus);
+}
+.res {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.res.ok {
+  color: var(--cactus);
+  background: rgba(140, 214, 58, 0.08);
+}
+.res.warn {
+  color: var(--sand);
+  background: rgba(233, 200, 143, 0.1);
+}
+.res.bad {
+  color: var(--danger);
+  background: rgba(255, 90, 90, 0.1);
+}
+.add-row .btn[aria-pressed='true'] {
+  border-color: var(--cactus);
+  color: var(--cactus);
+}
+.design-tabs svg {
+  flex: none;
+}
+/* Covers what scrolls above the pinned tabs. */
+.design-tabs::before {
+  content: '';
+  position: absolute;
+  left: -26px;
+  right: -26px;
+  bottom: calc(100% + 1px);
+  height: 40px;
+  background: var(--ink-2);
+}
+@media (max-width: 960px) {
+  .design-tabs {
+    position: static;
+  }
+  .design-tabs::before {
+    display: none;
+  }
+}

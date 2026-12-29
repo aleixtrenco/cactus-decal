@@ -58,22 +58,38 @@ export const panelsAllowed = (plates: boolean) => PANELS.filter(([p]) => !plates
 export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()))
 
 // Shrinks big photos so the design stays quick to edit and upload.
-export async function prepareImage(file: File): Promise<string> {
+export const UPLOAD_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml']
+export const UPLOAD_ACCEPT = UPLOAD_TYPES.join(',')
+export const UPLOAD_MAX = 8 * 1024 * 1024
+
+// Why a file can't be used, or null.
+export function uploadProblem(file: File) {
+  if (!UPLOAD_TYPES.includes(file.type)) return 'Please choose a JPG, PNG or SVG file.'
+  if (file.size > UPLOAD_MAX) return `That file is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is 8 MB.`
+  return null
+}
+
+// A copy light enough for the designer (and its own size in pixels); SVGs
+// stay as they are.
+export async function prepareImage(file: File): Promise<string>
+export async function prepareImage(file: File, withSize: true): Promise<{ src: string; px: [number, number] }>
+export async function prepareImage(file: File, withSize = false) {
   const src = await new Promise<string>((res, rej) => {
     const fr = new FileReader()
     fr.onload = () => res(fr.result as string)
     fr.onerror = rej
     fr.readAsDataURL(file)
   })
-  if (file.type === 'image/svg+xml') return src
   const img = await loadImage(src)
+  const px: [number, number] = [img.naturalWidth, img.naturalHeight]
+  if (file.type === 'image/svg+xml') return withSize ? { src, px } : src
   const max = 1800
   const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
   const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) })
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   const png = file.type === 'image/png'
   let out = c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.9)
-  // Keep uploads under the 2 MB order limit.
+  // Keep the designer copy under the 2 MB order limit.
   for (let q = 0.8; out.length > 2.6e6 && q > 0.4; q -= 0.15) out = c.toDataURL('image/jpeg', q)
-  return out
+  return withSize ? { src: out, px } : out
 }

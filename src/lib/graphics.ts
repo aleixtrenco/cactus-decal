@@ -746,7 +746,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 // Largest outline of a panel slot, used to anchor lettering and logos.
-function anchorBox(panels: Seg[][]) {
+export function anchorBox(panels: Seg[][]) {
   let best = { x0: 0, y0: 0, x1: 0, y1: 0 }
   let area = -1
   for (const seg of panels) {
@@ -981,8 +981,9 @@ export function riderLayers(cfg: KitConfig, panels: PanelSet, side: Side = 'righ
     out.push({ ...base, ...(at ?? spot(side)) })
   }
   const r = cfg.rider
-  add('number', 'sidePlate', r.number, r.font, r.numberColor, outlineFor(r.numberColor) === '#101010' ? '#101010' : undefined, (s) => numberBox(panels, seen, s))
-  add('name', 'shroud', r.name.toUpperCase(), r.font, r.nameColor, outlineFor(r.nameColor), () => T.name)
+  const outline = (set: string | undefined, auto: string | undefined) => (set === 'none' ? undefined : (set ?? auto))
+  add('number', 'sidePlate', r.number, r.numberFont ?? r.font, r.numberColor, outline(r.numberOutline, outlineFor(r.numberColor) === '#101010' ? '#101010' : undefined), (s) => numberBox(panels, seen, s))
+  add('name', 'shroud', r.name.toUpperCase(), r.font, r.nameColor, outline(r.nameOutline, outlineFor(r.nameColor)), () => T.name)
   // The bike make is no longer written as plain text (brand logos will
   // replace it), so older saved kits with it switched on don't show it.
   return out
@@ -1273,6 +1274,7 @@ function drawCover(ctx: CanvasRenderingContext2D, l: Layer, W: number, H: number
 // A shape layer at the origin, in units of its height (y up).
 function shapeBody(ctx: CanvasRenderingContext2D, l: Layer) {
   const s = SHAPES[l.shape!]
+  if (l.flip) ctx.scale(-1, 1)
   ctx.fillStyle = paintStyle(ctx, l.fill, { x: -s.aspect / 2, y: -0.5, w: s.aspect, h: 1 })
   ctx.beginPath()
   s.draw(ctx, l.outline ?? '#101010')
@@ -1287,6 +1289,7 @@ function shapeBody(ctx: CanvasRenderingContext2D, l: Layer) {
 
 // A text or image layer centred on the origin, `hp` tall (y down).
 function flatBody(ctx: CanvasRenderingContext2D, l: Layer, hp: number) {
+  if (l.flip) ctx.scale(-1, 1)
   if (l.kind === 'text' && l.text) {
     ctx.font = fontById(l.font).css(hp)
     ctx.textAlign = 'center'

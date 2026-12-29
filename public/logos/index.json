@@ -1,0 +1,28 @@
+[
+  {
+    "id": "cactus",
+    "label": "Cactus Decal",
+    "logos": [
+      { "id": "cdl-logo", "name": "Cactus Decal Lab", "src": "/logo.png" },
+      { "id": "cdl-wordmark", "name": "Cactus Decal wordmark", "src": "/logos/cdl-wordmark.svg" },
+      { "id": "cactus-icon", "name": "Cactus", "src": "/logos/cactus-icon.svg" }
+    ]
+  },
+  {
+    "id": "badges",
+    "label": "Badges",
+    "logos": [
+      { "id": "checker-flag", "name": "Chequered flag", "src": "/logos/checker-flag.svg" },
+      { "id": "star-badge", "name": "Star", "src": "/logos/star-badge.svg" },
+      { "id": "mx-shield", "name": "MX shield", "src": "/logos/mx-shield.svg" },
+      { "id": "desert-sun", "name": "Desert sun", "src": "/logos/desert-sun.svg" },
+      { "id": "lightning", "name": "Lightning", "src": "/logos/lightning.svg" }
+    ]
+  },
+  { "id": "brands", "label": "Bike brands", "logos": [] },
+  { "id": "oils", "label": "Oils & lubes", "logos": [] },
+  { "id": "gear", "label": "Riding gear", "logos": [] },
+  { "id": "parts", "label": "Hard parts & exhausts", "logos": [] },
+  { "id": "tyres", "label": "Tyres", "logos": [] },
+  { "id": "series", "label": "Series & teams", "logos": [] }
+]

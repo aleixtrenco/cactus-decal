@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { swatchName } from '../data/designs'
 import FontPicker from './FontPicker'
 import { formatAED, NEON_SURCHARGE } from '../data/pricing'
-import { frontPlateColor, loadImage } from '../lib/graphics'
-import { newId, panelName, panelsAllowed, piecePanels, prepareImage } from '../lib/layers'
+import { frontPlateColor, loadImage, riderKeyOf } from '../lib/graphics'
+import { newId, panelName, panelsAllowed, piecePanels, prepareImage, UPLOAD_ACCEPT, uploadProblem } from '../lib/layers'
 import { firstColor, paintCss, type Paint } from '../lib/paint'
 import { panelKey, pieceToWorld, useTemplates, type BikeTemplate, type TemplatePiece } from '../lib/templates'
 import { drawZones, movableZone, zoneKey, zonesFor, ZONE_LABELS, type ZoneAdjust, type ZoneId } from '../lib/zones'
@@ -12,6 +12,11 @@ import { platesOnly, useConfig, type Layer, type LayerPanel, type ShapeId } from
 import ColorField from './ColorField'
 import Icon from './Icon'
 import { BaseDesign, BikeColours, ZoneColours } from './KitDesignPanel'
+import { LogoLibrary, LogoPositions, ResolutionNote, type LibraryLogo } from './Logos'
+import { assetUrl, freeSpot, logoSpots, placeOnSpot } from '../lib/placement'
+import { keepOriginal } from '../lib/originals'
+
+type DesignTab = 'colours' | 'id' | 'logos'
 
 function ShapeIcon({ id }: { id: ShapeId }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -261,17 +266,48 @@ function ImportDesign() {
 
 // Race number and name. They are moved, resized and
 // turned on the template like any other item.
+// Outline choice for the number or name: automatic, none, or a colour.
+function OutlinePick({ value, onChange, label }: { value: string | undefined; onChange: (v: string | undefined) => void; label: string }) {
+  const custom = value && value !== 'none' && !['#101010', '#f4f4f2'].includes(value)
+  return (
+    <div className="chips" role="group" aria-label={label}>
+      {(
+        [
+          [undefined, 'Auto'],
+          ['none', 'None'],
+          ['#101010', 'Black'],
+          ['#f4f4f2', 'White'],
+        ] as [string | undefined, string][]
+      ).map(([v, l]) => (
+        <button key={l} className="chip chip-sm grad-end" aria-pressed={value === v} onClick={() => onChange(v)}>
+          {v && v !== 'none' ? <i style={{ background: v }} /> : null}
+          {l}
+        </button>
+      ))}
+      <label className="chip chip-sm grad-end" aria-pressed={!!custom} style={{ cursor: 'pointer' }}>
+        <i style={{ background: custom ? value : 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' }} />
+        Colour
+        <input type="color" className="sr-only" value={custom ? value : '#ff6a13'} onChange={(e) => onChange(e.target.value)} aria-label={`${label}: any colour`} />
+      </label>
+    </div>
+  )
+}
+
+// The rider's number and name: text, fonts, colours and outlines. They are
+// placed automatically and can be moved, resized and turned on the template.
 function RiderFields() {
   const { config, setRider } = useConfig()
   const r = config.rider
+  const ownFont = !!r.numberFont && r.numberFont !== r.font
+  const [split, setSplit] = useState(ownFont)
   return (
-    <div className="group">
+    <div className="group id-card">
       <div className="group-label">
-        Number &amp; name <span>Side plates, front plate and shrouds</span>
+        Your ID <span>Side plates, front plate and shrouds</span>
       </div>
       <div className="row-2">
         <div className="field">
-          <label htmlFor="rider-number">Number</label>
+          <label htmlFor="rider-number">Race number</label>
           <input
             id="rider-number"
             className="input big"
@@ -283,7 +319,7 @@ function RiderFields() {
           />
         </div>
         <div className="field">
-          <label htmlFor="rider-name">Name</label>
+          <label htmlFor="rider-name">Rider name</label>
           <input
             id="rider-name"
             className="input big"
@@ -295,18 +331,42 @@ function RiderFields() {
           />
         </div>
       </div>
+      {!r.number && !r.name && <p className="hint">Type a number or a name to see it on the plates and shrouds.</p>}
       {(r.number || r.name) && (
         <>
           <div className="group-label" style={{ marginTop: 16 }}>
-            Font
+            {split ? 'Name font' : 'Font'}
+            {r.number && r.name && (
+              <button
+                className="link-btn"
+                onClick={() => {
+                  if (split) setRider({ numberFont: undefined })
+                  setSplit(!split)
+                }}
+              >
+                {split ? 'Same font for both' : 'Different font for the number'}
+              </button>
+            )}
           </div>
-          <FontPicker value={r.font} onChange={(font) => setRider({ font })} sample={r.number || r.name} />
+          <FontPicker value={r.font} onChange={(font) => setRider({ font })} sample={(split ? r.name : r.number || r.name) || 'RIDER'} />
+          {split && r.number && (
+            <>
+              <div className="group-label" style={{ marginTop: 16 }}>
+                Number font
+              </div>
+              <FontPicker value={r.numberFont ?? r.font} onChange={(numberFont) => setRider({ numberFont })} sample={r.number} />
+            </>
+          )}
           {r.number && (
             <>
               <div className="group-label" style={{ marginTop: 16 }}>
                 Number colour <span>{swatchName(r.numberColor)}</span>
               </div>
               <ColorField value={r.numberColor} onChange={(p) => setRider({ numberColor: p })} label="Number colour" />
+              <div className="group-label" style={{ marginTop: 12 }}>
+                Number outline
+              </div>
+              <OutlinePick value={r.numberOutline} onChange={(numberOutline) => setRider({ numberOutline })} label="Number outline" />
             </>
           )}
           {r.name && (
@@ -315,8 +375,13 @@ function RiderFields() {
                 Name colour <span>{swatchName(r.nameColor)}</span>
               </div>
               <ColorField value={r.nameColor} onChange={(p) => setRider({ nameColor: p })} label="Name colour" />
+              <div className="group-label" style={{ marginTop: 12 }}>
+                Name outline
+              </div>
+              <OutlinePick value={r.nameOutline} onChange={(nameOutline) => setRider({ nameOutline })} label="Name outline" />
             </>
           )}
+          <p className="hint">Drag, resize or turn the number and name on the template. The left side mirrors the right.</p>
         </>
       )}
     </div>
@@ -327,7 +392,7 @@ function RiderFields() {
 // it and adds shapes, text, logos or photos to it. The number and name are
 // set here too.
 export default function DesignStep() {
-  const { config, set, addLayer, updateLayer, removeLayer, moveLayer, layerTo } = useConfig()
+  const { config, set, addLayer, updateLayer, removeLayer, moveLayer, layerTo, duplicateLayer } = useConfig()
   const selected = useConfig((s) => s.selected)
   const setSelected = useConfig((s) => s.select)
   const chosen = useConfig((s) => s.panel)
@@ -351,12 +416,39 @@ export default function DesignStep() {
   const fittedHere = config.layers.filter((l) => l.fit && partIds.has(l.panel))
   const onPanel = own.filter((l) => l.panel === panel)
   const elsewhere = own.length - onPanel.length
+  // Colours / number & name / logos and more, like the steps of a kit.
+  const [tab, setTab] = useState<DesignTab>('colours')
+  const [library, setLibrary] = useState(false)
+  // Clicking an item on the template opens the tab that edits it.
+  const [seenSel, setSeenSel] = useState(selected)
+  if (selected !== seenSel) {
+    setSeenSel(selected)
+    if (selected) setTab(riderKeyOf(selected) ? 'id' : 'logos')
+  }
 
   const add = (l: Omit<Layer, 'id' | 'panel'>) => {
     const id = newId()
-    addLayer({ ...l, id, panel: l.cover ? 'kit' : panel })
+    let next: Layer = { ...l, id, panel: l.cover ? 'kit' : panel }
+    // Logos go on the first free ready-made position of the part.
+    if (next.logo) {
+      const map = logoSpots(next.panel, template, config)
+      if (map.spots.length) next = { ...next, ...placeOnSpot(next, freeSpot(config.layers, next, map)) }
+    }
+    addLayer(next)
     setSelected(id)
     setPicking(false)
+  }
+  const addLibraryLogo = async (logo: LibraryLogo) => {
+    setError(null)
+    const src = assetUrl(logo.src)
+    try {
+      const img = await loadImage(src)
+      const vector = /\.svg$/i.test(logo.src)
+      add({ kind: 'image', logo: true, src, name: logo.name, libraryId: logo.id, px: vector ? undefined : [img.naturalWidth, img.naturalHeight], x: 0.5, y: 0.5, size: 0.25 * small, rotation: 0, opacity: 1, fill: '#ffffff' })
+      setLibrary(false)
+    } catch {
+      setError('That logo could not be loaded. Please try again.')
+    }
   }
   const small = panel === 'kit' ? 0.5 : 1
   const addShape = (shape: ShapeId) =>
@@ -366,13 +458,17 @@ export default function DesignStep() {
   const readImage = async (f: File | undefined, asLogo: boolean) => {
     setError(null)
     if (!f) return
-    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(f.type)) return setError('Please choose an image (PNG, JPG, WebP or SVG).')
-    if (f.size > 15 * 1024 * 1024) return setError('That image is over 15 MB. Choose a smaller file.')
+    const problem = uploadProblem(f)
+    if (problem) return setError(problem)
     try {
-      const src = await prepareImage(f)
+      const { src, px } = await prepareImage(f, true)
       await loadImage(src)
-      if (asLogo) add({ kind: 'image', logo: true, src, name: f.name, x: 0.5, y: 0.5, size: 0.25 * small, rotation: 0, opacity: 1, fill: '#ffffff' })
-      else add({ kind: 'image', src, name: f.name, x: 0.5, y: 0.5, size: 0.6, rotation: 0, opacity: 1, fill: '#ffffff', cover: true })
+      // The original file stays on this device for production.
+      const original = await keepOriginal(f)
+      const vector = f.type === 'image/svg+xml'
+      const common = { kind: 'image' as const, src, name: f.name, original, px: vector ? undefined : px, rotation: 0, opacity: 1, fill: '#ffffff' }
+      if (asLogo) add({ ...common, logo: true, x: 0.5, y: 0.5, size: 0.25 * small })
+      else add({ ...common, x: 0.5, y: 0.5, size: 0.6, cover: true })
     } catch {
       setError('We could not read that image. Try saving it again as PNG or JPG.')
     }
@@ -386,11 +482,32 @@ export default function DesignStep() {
   return (
     <>
       <h2>Design</h2>
-      <p className="lead">Click any piece on the template to work on it. Colour it, then add shapes, text, logos or photos. Drag, resize and turn them on the template; the 3D bike updates as you go.</p>
+      <p className="lead">Click any piece on the template to work on it. The 3D bike updates as you go.</p>
 
-      <BaseDesign />
-      <ImportDesign />
+      <div className="design-tabs" role="tablist" aria-label="Design">
+        {(
+          [
+            ['colours', 'Colours', 'palette'],
+            ['id', 'Number & name', 'hash'],
+            ['logos', 'Logos & more', 'tag'],
+          ] as const
+        ).map(([t, label, icon]) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+            <Icon name={icon} size={16} /> {label}
+          </button>
+        ))}
+      </div>
 
+      {tab === 'id' && <RiderFields />}
+
+      {tab === 'colours' && (
+        <>
+          <BaseDesign />
+          <ImportDesign />
+        </>
+      )}
+
+      {tab !== 'id' && (
       <div className="editing-now" aria-live="polite">
         <small>Editing</small>
         <b>{name(panel)}</b>
@@ -400,6 +517,10 @@ export default function DesignStep() {
           </button>
         )}
       </div>
+      )}
+
+      {tab === 'colours' && (
+        <>
 
       {fittedHere.length > 0 && (
         <div className="chips" style={{ marginBottom: 14 }}>
@@ -413,10 +534,19 @@ export default function DesignStep() {
       {/* With a base design the design's zones colour the parts. */}
       {!config.kitDesign && <PartColour panel={panel} />}
       <PartAreas panel={panel} />
+      <BikeColours />
+        </>
+      )}
+
+      {tab === 'logos' && (
+        <>
 
       <div className="group">
         <div className="group-label">Add to the {name(panel).toLowerCase()}</div>
         <div className="add-row">
+          <button className="btn btn-ghost btn-sm" aria-expanded={library} onClick={() => setLibrary(!library)}>
+            <Icon name="tag" size={16} /> Logo library
+          </button>
           <button className="btn btn-ghost btn-sm" aria-expanded={picking} onClick={() => setPicking(!picking)}>
             <Icon name="plus" size={16} /> Shape
           </button>
@@ -424,15 +554,17 @@ export default function DesignStep() {
             <Icon name="plus" size={16} /> Text
           </button>
           <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
-            <Icon name="tag" size={16} /> Logo
-            <input ref={logoFile} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => readImage(e.target.files?.[0], true)} />
+            <Icon name="upload" size={16} /> Upload logo
+            <input ref={logoFile} type="file" accept={UPLOAD_ACCEPT} className="sr-only" onChange={(e) => readImage(e.target.files?.[0], true)} />
           </label>
           <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
             <Icon name="upload" size={16} /> Photo / design
-            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => readImage(e.target.files?.[0], false)} />
+            <input ref={file} type="file" accept={UPLOAD_ACCEPT} className="sr-only" onChange={(e) => readImage(e.target.files?.[0], false)} />
           </label>
         </div>
       </div>
+      <p className="hint">JPG, PNG or SVG, up to 8 MB. SVG logos print sharpest.</p>
+      {library && <LogoLibrary onPick={addLibraryLogo} />}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -535,6 +667,21 @@ export default function DesignStep() {
             </>
           )}
 
+          <ResolutionNote layer={layer} />
+          {!layer.cover && (
+            <div className="add-row" style={{ marginTop: 12 }}>
+              <button className="btn btn-ghost btn-sm" aria-pressed={!!layer.flip} onClick={() => upd({ flip: !layer.flip })}>
+                <Icon name="flip" size={16} /> Mirror
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => duplicateLayer(layer.id)}>
+                <Icon name="copy" size={16} /> Duplicate
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => (removeLayer(layer.id), setSelected(null))}>
+                <Icon name="trash" size={16} /> Delete
+              </button>
+            </div>
+          )}
+          {!layer.cover && <LogoPositions layer={layer} />}
           {!(layer.kind === 'image' && layer.cover) && (
             <>
               <div className="group-label" style={{ marginTop: 16 }}>
@@ -596,12 +743,12 @@ export default function DesignStep() {
           </label>
         </div>
       )}
-      <RiderFields />
-      <BikeColours />
       <p className="note">
         Photos are printed as images. For the sharpest result, upload the largest version you have; we check every file before printing. Colours with a ring are neon inks (+ {formatAED(NEON_SURCHARGE)} once
         per kit).
       </p>
+        </>
+      )}
     </>
   )
 }

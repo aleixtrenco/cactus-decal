@@ -69,6 +69,15 @@ export interface Layer {
   // Image only: one piece of a design the customer uploaded, fitted into the
   // template piece of `panel` ("p<id>") by lib/importDesign.ts.
   fit?: boolean
+  // Mirrored left to right.
+  flip?: boolean
+  // Image only: the uploaded file's own size in pixels (the copy shown is
+  // smaller), for the print-resolution check; the original is kept on this
+  // device under `original` (see lib/originals.ts) for production.
+  px?: [number, number]
+  original?: string
+  // Image only: picked from the logo library (its id).
+  libraryId?: string
 }
 
 export type RiderText = 'number' | 'name' | 'make'
@@ -98,6 +107,11 @@ export interface KitConfig {
     plateColor: string
     frontPlateColor?: string
     nameColor: string
+    // The number's own font (the name's font otherwise).
+    numberFont?: NumberFont
+    // Outline colours: unset picks one automatically, "none" has none.
+    numberOutline?: string
+    nameOutline?: string
     place?: Partial<Record<RiderPlace, TextPlace>>
   }
   makeLettering: boolean

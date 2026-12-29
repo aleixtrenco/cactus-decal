@@ -86,3 +86,7 @@ Static preview build (no server, hash URLs): `VITE_HASH_ROUTER=1 npx vite build`
 The design is cut along the template's cut lines. On other bikes each piece is fitted into the matching piece of that bike's template (same part, same side).
 
 Bike colours (frame, rims, ...) are preview-only. Which materials of each 3D model they change is listed in `public/models/parts.json`.
+
+## Logo library
+
+Logos customers can pick are listed in `public/logos/index.json`, grouped in categories (`id`, `label`, `logos`). Each logo has an `id`, a `name` and a `src` (a file in `public/logos/`). SVG is best: it prints sharp at any size. Categories with no logos are shown as "coming soon". Only add logos you have the right to print.
