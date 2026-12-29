@@ -35,7 +35,7 @@ const TOP_Z = 0.35
 // Parts that never carry graphics, matched on mesh or material names.
 const NO_DECAL = /tyre|tire|wheel|rim|spoke|hub|chain|sprocket|exhaust|pipe|muffler|silencer|engine|cylinder|brake|disc|rotor|caliper|frame|chassis|swing|shock|spring|fork(?!.?guard)|handle|bar|grip|lever|chrome|metal|bolt|screw|seat/i
 
-const LIVERY = /livery|plastic|decal|graphic|sticker|bodywork|fairing/i
+const LIVERY = /livery|plastic|decal|graphic|sticker|bodywork|fairing|fork.?guard|fender/i
 
 // Laminate on the printed areas: roughness, metalness, and flakes (0 none,
 // 1 gold, 2 holographic).
@@ -120,6 +120,9 @@ function sideCams() {
 interface Projector {
   uniforms: Record<string, THREE.IUniform>
   sheets: { right: HTMLCanvasElement; left: HTMLCanvasElement; plate: HTMLCanvasElement; fender: HTMLCanvasElement; art: HTMLCanvasElement }
+  // Low-resolution copies of the side and fender sheets with the artwork
+  // spread outwards, to cover plastic that no template piece reaches.
+  fills: { right: HTMLCanvasElement; left: HTMLCanvasElement; fender: HTMLCanvasElement }
   textures: THREE.Texture[]
   depth: { right: THREE.WebGLRenderTarget; left: THREE.WebGLRenderTarget; front: THREE.WebGLRenderTarget; top: THREE.WebGLRenderTarget }
 }
@@ -138,12 +141,17 @@ function makeProjector(): Projector {
   const tL = tex(sheets.left)
   const tP = tex(sheets.plate)
   const tF = tex(sheets.fender)
+  const fills = { right: canvas(512, 256), left: canvas(512, 256), fender: canvas(128, 128) }
+  const fR = tex(fills.right)
+  const fL = tex(fills.left)
+  const fF = tex(fills.fender)
   const D = 1024
   const depth = { right: depthTarget(D, D / 2), left: depthTarget(D, D / 2), front: depthTarget(D / 2, D / 2), top: depthTarget(D, Math.round((D * TOP_Z * 2) / (WORLD.x1 - WORLD.x0))) }
   const { x0, x1, y0, y1 } = WORLD
   return {
     sheets,
-    textures: [tR, tL, tP, tF],
+    fills,
+    textures: [tR, tL, tP, tF, fR, fL, fF],
     depth,
     uniforms: {
       uSheetR: { value: tR },
@@ -153,6 +161,11 @@ function makeProjector(): Projector {
       uDepthT: { value: depth.top.depthTexture },
       // Front fender area seen from above: x from, x to, half width, on.
       uFenderRect: { value: new THREE.Vector4(0, 0, 0, 0) },
+      // Lowest point of the front fender (fork guards are below it).
+      uFenderY: { value: 0 },
+      uFillR: { value: fR },
+      uFillL: { value: fL },
+      uFillF: { value: fF },
       uDepthR: { value: depth.right.depthTexture },
       uDepthL: { value: depth.left.depthTexture },
       uDepthF: { value: depth.front.depthTexture },
@@ -186,7 +199,8 @@ function patchMaterial(m: THREE.Material, P: Projector, livery: boolean) {
         `#include <common>
 varying vec3 vDecalPos;
 varying vec3 vDecalNormal;
-uniform sampler2D uSheetR, uSheetL, uPlate, uFender, uDepthR, uDepthL, uDepthF, uDepthT;
+uniform sampler2D uSheetR, uSheetL, uPlate, uFender, uDepthR, uDepthL, uDepthF, uDepthT, uFillR, uFillL, uFillF;
+uniform float uFenderY;
 uniform vec4 uFenderRect;
 uniform vec4 uWorld;
 uniform vec3 uCam, uPlateRect, uFinish;
@@ -238,6 +252,19 @@ if (uOn > 0.5) {
       dec = vec4(mix(dec.rgb, f.rgb, f.a), max(dec.a, f.a));
     }
   }
+#if CDL_LIVERY == 1
+  // Plastic no template piece reaches (fender tops and sides, fork guards,
+  // edges) takes the colour of the artwork next to it, so the kit always
+  // covers the whole plastic.
+  if (uOn > 0.5 && uOn < 1.5 && !onPlate && dec.a < 0.999) {
+    vec4 f;
+    if (fr.w > 0.5 && vDecalPos.x > fr.x - 0.02 && vDecalPos.x < fr.y + 0.02 && abs(vDecalPos.z) < fr.z * 1.3 && vDecalPos.y > uFenderY - 0.01)
+      f = texture2D(uFillF, vec2(0.5 - vDecalPos.z / (2.0 * fr.z), 1.0 - (vDecalPos.x - fr.x) / (fr.y - fr.x)));
+    else if (vDecalPos.z >= 0.0) f = texture2D(uFillR, vec2((vDecalPos.x - uWorld.x) / ww, v));
+    else f = texture2D(uFillL, vec2((uWorld.y - vDecalPos.x) / ww, v));
+    if (f.a > 0.02) dec = vec4(dec.rgb * dec.a + f.rgb * (1.0 - dec.a), 1.0);
+  }
+#endif
   decalA = dec.a;
   decalRGB = dec.rgb;
   diffuseColor.rgb = mix(diffuseColor.rgb, dec.rgb, decalA);
@@ -301,6 +328,7 @@ function findFender(root: THREE.Object3D) {
   let x0 = Infinity
   let x1 = -Infinity
   let w = 0
+  let y0 = Infinity
   root.traverse((o) => {
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh || ![mesh.material].flat().some((m) => decalOn(mesh, m))) return
@@ -311,9 +339,10 @@ function findFender(root: THREE.Object3D) {
       x0 = Math.min(x0, v.x)
       x1 = Math.max(x1, v.x)
       w = Math.max(w, Math.abs(v.z))
+      y0 = Math.min(y0, v.y)
     }
   })
-  return x1 - x0 > 0.15 ? { x0, x1, w: w * 1.05 } : null
+  return x1 - x0 > 0.15 ? { x0, x1, w: w * 1.05, y0 } : null
 }
 
 // Layers designed on one template piece, drawn into a sheet through `base`
@@ -460,6 +489,40 @@ function paintBadge(P: Projector, img: HTMLImageElement, panels: ReturnType<type
 }
 
 // Removes the artwork from areas of the model that must stay bare.
+// Copies a sheet into `dst` (smaller) with the artwork spread into the
+// empty areas around it: each empty pixel takes the colour of the nearest
+// artwork (push-pull: averaged smaller copies, laid under the sharper ones).
+function spread(src: HTMLCanvasElement, dst: HTMLCanvasElement) {
+  const levels: HTMLCanvasElement[] = []
+  let w = dst.width
+  let h = dst.height
+  let prev: HTMLCanvasElement = src
+  while (w >= 2 && h >= 2) {
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h })
+    const g = c.getContext('2d')!
+    g.imageSmoothingQuality = 'high'
+    g.drawImage(prev, 0, 0, w, h)
+    levels.push(c)
+    prev = c
+    w = Math.floor(w / 2)
+    h = Math.floor(h / 2)
+  }
+  // Coarsest first; each level fills the gaps of the next sharper one.
+  // Several passes per level make the spread colour fully opaque.
+  for (let i = levels.length - 2; i >= 0; i--) {
+    const g = levels[i].getContext('2d')!
+    const sharp = Object.assign(document.createElement('canvas'), { width: levels[i].width, height: levels[i].height })
+    sharp.getContext('2d')!.drawImage(levels[i], 0, 0)
+    g.globalCompositeOperation = 'destination-over'
+    for (let k = 0; k < 3; k++) g.drawImage(levels[i + 1], 0, 0, levels[i].width, levels[i].height)
+    g.globalCompositeOperation = 'source-over'
+    g.drawImage(sharp, 0, 0)
+  }
+  const g = dst.getContext('2d')!
+  g.clearRect(0, 0, dst.width, dst.height)
+  g.drawImage(levels[0], 0, 0)
+}
+
 function clearAreas(c: HTMLCanvasElement, side: Side, areas: [number, number][][] | undefined) {
   if (!areas?.length) return
   const ctx = c.getContext('2d')!
@@ -670,6 +733,7 @@ export default function RealBike({ cfg, template, stock = false, badge }: { cfg:
     const f = findFender(root)
     if (f) P.uniforms.uFenderRect.value.set(f.x0, f.x1, f.w, 1)
     else P.uniforms.uFenderRect.value.set(0, 0, 0, 0)
+    P.uniforms.uFenderY.value = f?.y0 ?? 99
     // Stock: the model's own paint, no graphics.
     P.uniforms.uOn.value = stock ? (badge ? 2 : 0) : 1
     const area = seenArea(gl, root.children[0], cams, `${template.model.url}|${yaw}|${scale}|${dx}|${dy}`)
@@ -704,6 +768,11 @@ export default function RealBike({ cfg, template, stock = false, badge }: { cfg:
       for (const side of ['right', 'left'] as const) clearAreas(P.sheets[side], side, template.model.exclude)
       paintFender(P, cfg, template, panels)
       paintFront(P, cfg, template)
+      for (const side of ['right', 'left'] as const) {
+        spread(P.sheets[side], P.fills[side])
+        clearAreas(P.fills[side], side, template.model.exclude)
+      }
+      spread(P.sheets.fender, P.fills.fender)
       for (const t of P.textures) t.needsUpdate = true
     }
     paint()
