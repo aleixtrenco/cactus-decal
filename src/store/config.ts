@@ -76,8 +76,10 @@ export interface Layer {
   // device under `original` (see lib/originals.ts) for production.
   px?: [number, number]
   original?: string
-  // Image only: where our server stored it (shared designs, orders).
+  // Image only: where our server stored it (shared designs, orders), and
+  // the customer's original file for production.
   path?: string
+  originalPath?: string
   // Image only: picked from the logo library (its id).
   libraryId?: string
 }

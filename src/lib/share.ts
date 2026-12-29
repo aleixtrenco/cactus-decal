@@ -32,6 +32,23 @@ export async function storeImage(dataUrl: string): Promise<string | null> {
   return j.path as string
 }
 
+// Uploads a layer's original file (kept on this device) for production,
+// straight to storage. Undefined when it is not available.
+export async function storeOriginal(key: string | undefined, name: string | undefined) {
+  if (!key) return undefined
+  try {
+    const [{ getOriginal }, { upload }] = await Promise.all([import('./originals'), import('@vercel/blob/client')])
+    const file = await getOriginal(key)
+    if (!file) return undefined
+    const safe = (name ?? file.name ?? 'file').replace(/[^\w.-]+/g, '_').slice(-80)
+    const blob = await upload(`originals/${safe}`, file, { access: 'private', handleUploadUrl: '/api/original' })
+    return blob.pathname
+  } catch {
+    // The designer copy is used instead.
+    return undefined
+  }
+}
+
 const base = () => `${location.origin}${location.pathname}${location.hash.split('?')[0]}`
 
 // A link to this design. Saved on our server with its uploaded images when

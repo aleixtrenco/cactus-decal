@@ -173,6 +173,17 @@ export const artKey = (cfg: Pick<KitConfig, 'bikeId' | 'kitDesign'>) =>
   cfg.kitDesign ? `${cfg.bikeId}|${cfg.kitDesign.id}|${JSON.stringify(cfg.kitDesign.zones)}|${JSON.stringify(cfg.kitDesign.parts ?? {})}` : null
 
 const arts = new Map<string, Map<number, HTMLCanvasElement>>()
+
+// The recoloured design SVGs by zone colours, with the template they are
+// drawn on, for vector print files.
+const vectors = new Map<string, { svg: string; template: BikeTemplate }>()
+export interface DesignVectorRef {
+  key: string
+  // The design's piece this artwork comes from (in the design template's units).
+  piece: TemplatePiece
+}
+export const designVector = (key: string) => vectors.get(key)
+export const vectorRefOf = (c: unknown) => (c as { cdlVector?: DesignVectorRef }).cdlVector
 const pending = new Map<string, Promise<void>>()
 
 // The design's artwork for each piece of the customer's template, once ready.
@@ -212,8 +223,13 @@ export function ensureDesignArt(cfg: Pick<KitConfig, 'bikeId' | 'kitDesign'>): P
     for (const { t, s } of pairs) {
       const colours = zonesForPanel(choice, panelKey(t, target.pieces))
       const ck = JSON.stringify(colours)
-      if (!renders.has(ck)) renders.set(ck, render(recolour(svg, design, colours, unit), source.viewBox))
-      out.set(t.id, cut(await renders.get(ck)!, s))
+      if (!renders.has(ck)) {
+        const coloured = recolour(svg, design, colours, unit)
+        vectors.set(ck, { svg: coloured, template: source })
+        renders.set(ck, render(coloured, source.viewBox))
+      }
+      // The print file uses the vector design itself; see designVector.
+      out.set(t.id, Object.assign(cut(await renders.get(ck)!, s), { cdlVector: { key: ck, piece: s } }))
     }
     arts.set(key, out)
     latest.set(`${cfg.bikeId}|${choice.id}`, out)

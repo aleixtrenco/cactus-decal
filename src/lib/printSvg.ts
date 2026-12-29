@@ -19,6 +19,10 @@ import { drawFitArt, drawPieceLayer, drawUpright, fillPieceSolid, paintFrontPlat
 import { drawZones } from './zones'
 import { seenFor } from './seen'
 import { paintStyle } from './paint'
+import { designVector, vectorRefOf } from './kitDesigns'
+import { offsetOutline, polyPath } from './offset'
+import { templateScale, type TemplateScale } from './scale'
+import PROD from '../data/production.json'
 import { builtInTemplate, invert, mount, panelKey, pieceElements, pieceToWorld, panelsFor, toRoot, type BikeTemplate, type M6, type Role, type TemplatePiece } from './templates'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -255,10 +259,39 @@ class SvgRecorder {
     this.text(t, x, y, 'none', `stroke="${stroke}" stroke-width="${n(this.s.lineWidth)}" stroke-linejoin="${this.s.lineJoin}"`)
   }
   drawImage(img: HTMLImageElement | HTMLCanvasElement, x: number, y: number, w: number, h: number) {
-    // Canvases (a base design's pieces) are embedded as PNG.
+    // Base-design pieces and SVG logos go in as vectors when we can.
+    const v = vectorHook?.(img, x, y, w, h, this.s.m, this.alpha())
+    if (v) {
+      this.out.push(v)
+      return
+    }
+    // Other canvases are embedded as PNG.
     const src = 'src' in img ? img.src : img.toDataURL('image/png')
     this.out.push(`<image href="${esc(src)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="none" transform="${mstr(this.s.m)}"${this.alpha()}/>`)
   }
+}
+
+type VectorHook = (img: HTMLImageElement | HTMLCanvasElement, x: number, y: number, w: number, h: number, m: M6, alpha: string) => string | null
+let vectorHook: VectorHook | null = null
+
+// Gives an SVG document's ids a prefix, so several can share one file.
+function prefixIds(svg: string, p: string) {
+  return svg
+    .replace(/\bid="([^"]+)"/g, (_, id) => `id="${p}-${id}"`)
+    .replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${p}-${id})`)
+    .replace(/href="#([^"]+)"/g, (_, id) => `href="#${p}-${id}"`)
+}
+// An SVG document's content and viewBox, to place inside another file.
+export function inlineSvg(text: string, prefix: string) {
+  const clean = text.replace(/<\?xml[^>]*>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<!DOCTYPE[^>]*>/gi, '')
+  const open = /<svg\b[^>]*>/i.exec(clean)
+  if (!open) return null
+  const vbm = /viewBox\s*=\s*["']([^"']+)["']/i.exec(open[0])
+  const wm = /\swidth\s*=\s*["']([\d.]+)/i.exec(open[0])
+  const hm = /\sheight\s*=\s*["']([\d.]+)/i.exec(open[0])
+  const vb = vbm ? vbm[1].trim().split(/[\s,]+/).map(Number) : [0, 0, +(wm?.[1] ?? 100), +(hm?.[1] ?? 100)]
+  const inner = clean.slice(open.index + open[0].length, clean.lastIndexOf('</svg>'))
+  return { inner: prefixIds(inner, prefix), vb: vb as [number, number, number, number] }
 }
 
 function record(f: Fonts, width: number, height: number, paint: (c: HTMLCanvasElement) => void) {
@@ -283,6 +316,72 @@ export interface PrintFile {
   fileName: string
   // False when built from the public outlines (no original SVG available).
   exact: boolean
+  // For production files: real size, shared definitions and each piece's
+  // own artwork, bleed line and cut line (template units).
+  scale: TemplateScale
+  // Artboard in template units (the template plus a margin).
+  box: [number, number, number, number]
+  defs: string
+  // The same definitions one by one, to keep only what a piece file uses.
+  defsList: string[]
+  pieces: { piece: TemplatePiece; art: string; bleed: string; cut: string }[]
+}
+
+// The definitions a fragment uses, following references between them.
+export function defsFor(body: string, list: string[]) {
+  const byId = new Map<string, string>()
+  for (const d of list) {
+    const id = /\bid="([^"]+)"/.exec(d)?.[1]
+    if (id) byId.set(id, d)
+  }
+  const out = new Set<string>()
+  const queue = [body]
+  while (queue.length) {
+    const text = queue.pop()!
+    for (const m of text.matchAll(/(?:url\(#|href="#)([^)"]+)/g)) {
+      const d = byId.get(m[1])
+      if (d && !out.has(d)) {
+        out.add(d)
+        queue.push(d)
+      }
+    }
+  }
+  return list.filter((d) => out.has(d)).join('\n')
+}
+
+// Loads SVG files used as images (library logos), to place them as vectors.
+async function svgSources(cfg: KitConfig) {
+  const out = new Map<string, string>()
+  await Promise.all(
+    cfg.layers
+      .filter((l) => l.kind === 'image' && l.src && (/^data:image\/svg\+xml/.test(l.src) || /\.svg(\?|$)/i.test(l.src)))
+      .map(async (l) => {
+        try {
+          const src = l.src!
+          const m = /^data:image\/svg\+xml(;base64)?,(.*)$/s.exec(src)
+          const text = m ? (m[1] ? decodeURIComponent(escape(atob(m[2]))) : decodeURIComponent(m[2])) : await (await fetch(src)).text()
+          out.set(src, text)
+          // The browser may have resolved the address in the image element.
+          out.set(new URL(src, location.href).href, text)
+        } catch {
+          /* drawn as an image instead */
+        }
+      }),
+  )
+  return out
+}
+
+// Wraps layer groups in a full-size SVG document (Illustrator reads each
+// top-level group as a layer named by data-name).
+export function svgDocument(box: [number, number, number, number], mmPerUnit: number, defs: string, layers: [string, string][]) {
+  const [x, y, w, h] = box
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${n(w * mmPerUnit)}mm" height="${n(h * mmPerUnit)}mm" viewBox="${n(x)} ${n(y)} ${n(w)} ${n(h)}">
+<defs>
+${defs}
+</defs>
+${layers.map(([name, body]) => `<g id="${name}" data-name="${name}">\n${body}\n</g>`).join('\n')}
+</svg>`
 }
 
 const polyD = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${n(x)} ${n(y)}`).join('') + 'Z'
@@ -323,7 +422,52 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
   const paint = (markup: string, attrs: string) => markup.replace(/^<(\w+)/, `<$1 ${attrs}`)
 
   const [vx, vy, vw, vh] = t.viewBox
-  const bleed = vw * 0.002
+  const scale = templateScale(t)
+  const mmU = scale.mmPerUnit
+  // Artwork runs this far past the cut line.
+  const bleed = PROD.bleedMm / mmU
+  const svgTexts = await svgSources(cfg)
+  // Base-design pieces as vectors: the recoloured design once per set of
+  // colours, each piece clipped from it. SVG logos inline.
+  const extraDefs: string[] = []
+  const designIds = new Map<string, string>()
+  const clipIds = new Set<string>()
+  vectorHook = (img, x, y, w, h, m, alpha) => {
+    const ref = vectorRefOf(img)
+    if (ref) {
+      const v = designVector(ref.key)
+      if (!v) return null
+      let id = designIds.get(ref.key)
+      if (!id) {
+        id = `design${designIds.size}`
+        const d = inlineSvg(v.svg, id)
+        if (!d) return null
+        designIds.set(ref.key, id)
+        extraDefs.push(`<g id="${id}">${d.inner}</g>`)
+      }
+      const sp = ref.piece
+      const clipId = `${id}-clip${sp.id}`
+      if (!clipIds.has(clipId)) {
+        clipIds.add(clipId)
+        // The design's own bleed around its piece, in its template's units.
+        const grow = (PROD.bleedMm * 1.5) / templateScale(v.template).mmPerUnit
+        extraDefs.push(`<clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><path d="${polyPath(offsetOutline(sp.outline as [number, number][], grow), n)}"/></clipPath>`)
+      }
+      const sx = w / sp.bbox.w
+      const sy = h / sp.bbox.h
+      const T = mul(m, [sx, 0, 0, sy, x - sp.bbox.x * sx, y - sp.bbox.y * sy])
+      return `<g transform="${mstr(T)}"${alpha}><g clip-path="url(#${clipId})"><use href="#${id}" xlink:href="#${id}"/></g></g>`
+    }
+    const text = 'src' in img ? svgTexts.get(img.src) : undefined
+    if (text) {
+      const d = inlineSvg(text, `logo${++gradientIds}`)
+      if (!d) return null
+      const [bx, by, bw, bh] = d.vb
+      const T = mul(m, [w / bw, 0, 0, h / bh, x - (bx * w) / bw, y - (by * h) / bh])
+      return `<g transform="${mstr(T)}"${alpha}>${d.inner}</g>`
+    }
+    return null
+  }
   // Lettering and customer layers only on the main pieces, not on trim.
   const panels = panelsFor(cfg)
   // Same lettering spots as the 3D preview, when it has measured the model.
@@ -337,10 +481,14 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
       paintSheet(c, cfg, side, panels, what === 'text' ? { art: false, pieces: true, layers: 'none', seen } : { art: false, pieces: true, layers: what as LayerPanel, text: false }),
     )
   const LETTERED: Role[] = ['shroud', 'sidePlate', 'rearFender', 'frontFender']
-  const big = `x="${n(vx - vw)}" y="${n(vy - vh)}" width="${n(vw * 3)}" height="${n(vh * 3)}"`
 
   const defs: string[] = []
-  for (const side of ['right', 'left'] as const) defs.push(`<g id="art-${side}">${art(side)}</g>`, `<g id="text-${side}">${over(side, 'text')}</g>`)
+  const hasText = { right: false, left: false }
+  for (const side of ['right', 'left'] as const) {
+    const text = over(side, 'text')
+    hasText[side] = text.trim().length > 0
+    defs.push(`<g id="art-${side}">${art(side)}</g>`, `<g id="text-${side}">${text}</g>`)
+  }
   // A main panel's own layers (and whole-kit layers), when there are any.
   const panelDefs = new Set<string>()
   const panelLayers = (side: Side, role: Role) => {
@@ -353,6 +501,7 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
     return `#${id}`
   }
   const printed: string[] = []
+  const bleeds = new Map<number, string>()
   // Anything the customer designed on a piece itself, in template units.
   const own = (p: TemplatePiece) => {
     const host = p.parent !== undefined ? (t.pieces.find((q) => q.id === p.parent) ?? p) : p
@@ -361,8 +510,10 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
     return ls.length ? record(f, vw, vh, (c) => ls.forEach((l) => drawPieceLayer(c.getContext('2d')!, l, host.bbox, [1, 0, 0, 1, 0, 0], key !== `p${host.id}`))) : ''
   }
   for (const p of pieces) {
-    const mask = `<mask id="m${p.id}" maskUnits="userSpaceOnUse" ${big}>${paint(shapeOf(p), `fill="#fff" stroke="#fff" stroke-width="${n(bleed * 2)}" stroke-linejoin="round"`)}</mask>`
-    defs.push(mask)
+    // Artwork is clipped to the cut line grown by the bleed.
+    const grown = offsetOutline(p.outline as [number, number][], bleed)
+    defs.push(`<clipPath id="m${p.id}" clipPathUnits="userSpaceOnUse"><path d="${polyPath(grown, n)}"/></clipPath>`)
+    bleeds.set(p.id, polyPath(grown, n))
     if (p.role === 'frontPlate') {
       const S = 512
       const k = Math.min(p.bbox.w, p.bbox.h * 1.1) / (S * 0.82)
@@ -372,7 +523,7 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
         drawFitArt(c.getContext('2d')!, cfg, p, [1, 0, 0, 1, 0, 0])
         drawZones(c.getContext('2d')!, cfg, p, panelKey(p, t.pieces), [1, 0, 0, 1, 0, 0], pieceToWorld(p, t.pieces))
       })
-      printed.push(`<g id="piece-${p.id}-front-plate" mask="url(#m${p.id})"><g transform="${mstr([k, 0, 0, k, mx, my])}">${record(f, S, S, (c) => paintFrontPlate(c, cfg))}</g>${areas}${own(p)}</g>`)
+      printed.push(`<g id="piece-${p.id}-front-plate" clip-path="url(#m${p.id})"><g transform="${mstr([k, 0, 0, k, mx, my])}">${record(f, S, S, (c) => paintFrontPlate(c, cfg))}</g>${areas}${own(p)}</g>`)
       continue
     }
     const side: Side = p.side === 'left' ? 'left' : 'right'
@@ -391,7 +542,8 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
           fillPieceSolid(ctx, cfg, p, solid, [1, 0, 0, 1, 0, 0])
         })
       : ''
-    const refs = (lettered ? [panelLayers(side, host.role), `#text-${side}`] : []).filter(Boolean)
+    // Only groups with something in them (empty ones break some PDF readers).
+    const refs = (lettered ? [panelLayers(side, host.role), hasText[side] ? `#text-${side}` : ''] : []).filter(Boolean)
     const useRef = (ref: string) => `<use href="${ref}" xlink:href="${ref}" transform="${mstr(m)}"/>`
     // Ready-made coloured areas, between the design and the layers/lettering.
     const num = lettering[side].find((l) => l.id === riderId('number', side))
@@ -406,33 +558,44 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
     const mine = lettered ? lettering[side].filter((l) => l.panel === host.role) : []
     const letters = mine.length ? record(f, vw, vh, (c) => mine.forEach((l) => drawUpright(c.getContext('2d')!, l, panels, pieceToWorld(p, t.pieces), [1, 0, 0, 1, 0, 0], side))) : ''
     const use = (solid ? '' : useRef(`#art-${side}`)) + areas + refs.map(useRef).join('') + letters
-    printed.push(`<g id="piece-${p.id}-${p.role}" mask="url(#m${p.id})">${fill}${use}${own(p)}</g>`)
+    printed.push(`<g id="piece-${p.id}-${p.role}" clip-path="url(#m${p.id})">${fill}${use}${own(p)}</g>`)
   }
-  const cut = pieces.map((p) => paint(shapeOf(p), `fill="none" stroke="#ec008c" stroke-width="${n(vw * 0.0004)}"`)).join('\n')
+  vectorHook = null
+  const cutOf = (p: TemplatePiece) => paint(shapeOf(p), `fill="none" stroke="${PROD.cutColor}" stroke-width="${n(PROD.cutStrokeMm / mmU)}"`)
+  const bleedOf = (p: TemplatePiece) => `<path d="${bleeds.get(p.id) ?? ''}" fill="none" stroke="${PROD.bleedColor}" stroke-width="${n(PROD.bleedStrokeMm / mmU)}"/>`
+  const cut = pieces.map(cutOf).join('\n')
+  const bleedLines = pieces.map(bleedOf).join('\n')
 
   const info = [
     `CACTUS DECAL LAB · ${bike.make} ${bike.model} (${bike.years}) · ${platesOnly(cfg) ? 'NUMBER PLATES ONLY (front + sides)' : `${typeLabel(bike.type)} kit`}`,
     `Design ${cfg.kitDesign?.id ?? designById(cfg.designId).name} · ${FILMS[cfg.film ?? 'white'].label} · ${FINISHES[cfg.finish].label} laminate · ${MATERIALS[cfg.material].label}`,
     `Rider ${cfg.rider.name || '-'} #${cfg.rider.number || '-'} · Colours ${Object.values(cfg.colors).join(' ')}`,
+    `Print size ${Math.round(vw * mmU)} × ${Math.round(vh * mmU)} mm · ${scale.note}${scale.warning ? ` · WARNING: ${scale.warning}` : ''}`,
     template ? `Template ${t.fileName}${t.svgText ? '' : ' (outline copy: upload the original SVG in /admin for exact cut lines)'}` : 'No template for this model: built-in outlines, NOT for production.',
   ]
   const fs = vw * 0.011
-  const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${n(vx)} ${n(vy)} ${n(vw)} ${n(vh + (withInfo ? fs * 6 : 0))}">
-<defs>
-${defs.join('\n')}
-</defs>
-<g id="PRINT">
-${printed.join('\n')}
-</g>
-<g id="CUT">
-${cut}
-</g>
-${withInfo ? `<g id="INFO" font-family="'Saira', Arial, sans-serif" font-size="${n(fs)}" fill="#111">\n${info.map((s, i) => `<text x="${n(vx)}" y="${n(vy + vh + fs * (1.6 + i * 1.3))}">${esc(s)}</text>`).join('\n')}\n</g>` : ''}
-</svg>`
+  const margin = PROD.marginMm / mmU
+  const box: [number, number, number, number] = [vx - margin, vy - margin, vw + margin * 2, vh + margin * 2 + (withInfo ? fs * 7 : 0)]
+  const allDefs = [...defs, ...extraDefs].join('\n')
+  const infoLayer = `<g font-family="'Saira', Arial, sans-serif" font-size="${n(fs)}" fill="#111">\n${info.map((s, i) => `<text x="${n(vx)}" y="${n(vy + vh + fs * (1.6 + i * 1.3))}">${esc(s)}</text>`).join('\n')}\n</g>`
+  const svg = svgDocument(box, mmU, allDefs, [
+    ['Artwork', printed.join('\n')],
+    ['Bleed', bleedLines],
+    [PROD.cutSpot, cut],
+    ...(withInfo ? [['Job_info', infoLayer] as [string, string]] : []),
+  ])
 
   const slug = `${bike.make}-${cfg.rider.number || 'kit'}-${cfg.designId}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-')
-  return { svg, fileName: `cdl-print-${slug}.svg`, exact: !!t.svgText }
+  return {
+    svg,
+    fileName: `cdl-print-${slug}.svg`,
+    exact: !!t.svgText,
+    scale,
+    box,
+    defs: allDefs,
+    defsList: [...defs, ...extraDefs],
+    pieces: pieces.map((p, i) => ({ piece: p, art: printed[i], bleed: bleedOf(p), cut: cutOf(p) })),
+  }
 }
 
 

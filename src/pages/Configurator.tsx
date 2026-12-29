@@ -32,7 +32,7 @@ import {
   type FinishId,
   type MaterialId,
 } from '../data/pricing'
-import { decodeConfig, encodeConfig, loadShared, shareLink } from '../lib/share'
+import { decodeConfig, encodeConfig, loadShared, shareLink, storeOriginal } from '../lib/share'
 import { lowResLayers } from '../lib/placement'
 import { ensureAssets, loadImage } from '../lib/graphics'
 import { STEPS, defaultConfig, platesOnly, priceInput, savedKit, useConfig, usesNeon, type PlasticsId } from '../store/config'
@@ -705,7 +705,9 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
         }
         const path = await upload(l.src, l.name ?? 'Photo')
         if (!path) return setDemo(true)
-        storedLayers.push({ ...l, src: undefined, path })
+        // The customer's original file, full size, for production.
+        const originalPath = await storeOriginal(l.original, l.name)
+        storedLayers.push({ ...l, src: undefined, path, originalPath })
       }
       const res = await fetch('/api/checkout', {
         method: 'POST',

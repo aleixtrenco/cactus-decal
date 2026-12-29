@@ -11,7 +11,8 @@ import { DESIGNS, designById, type DesignId, type LogoSlot } from '../data/desig
 import { formatAED } from '../data/pricing'
 import { ensureAssets } from '../lib/graphics'
 import { buildPrintSvg, downloadText } from '../lib/printSvg'
-import { decodeConfig, encodeConfig } from '../lib/share'
+import { decodeConfig, encodeConfig, loadShared } from '../lib/share'
+import type { Asset } from '../lib/production'
 import { loadTemplates, parseTemplate, useTemplates, type BikeTemplate } from '../lib/templates'
 import { defaultConfig, type KitConfig } from '../store/config'
 
@@ -431,6 +432,74 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
     return await buildPrintSvg(cfg, t ? { ...t, svgText } : undefined)
   }
 
+  // The order's design with its images back in, and the original files
+  // (customer uploads at full size, library logos) for production.
+  const restore = async (o: Order) => {
+    const fetchFile = async (path: string) => {
+      const r = await api(`/api/admin?op=file&path=${encodeURIComponent(path)}`, pw)
+      if (!r.ok) throw new Error(`Missing file ${path}`)
+      return await r.blob()
+    }
+    const logos = await Promise.all(
+      o.config.logos.map(async (l, i) => ({ id: String(i), name: l.name, slot: l.slot, src: await blobToDataUrl(await fetchFile(l.path)) })),
+    )
+    const assets = new Map<string, Asset>()
+    const layers = await Promise.all(
+      (o.config.layers ?? []).map(async ({ path, ...l }) => {
+        if (l.originalPath) {
+          // Print from the original file; keep it in the pack too.
+          const b = await fetchFile(l.originalPath).catch(() => null)
+          if (b) {
+            assets.set(l.id, { name: l.name ?? 'original', data: new Uint8Array(await b.arrayBuffer()) })
+            return { ...l, src: await blobToDataUrl(b) }
+          }
+        }
+        if (path) return { ...l, src: await blobToDataUrl(await fetchFile(path)) }
+        if (l.libraryId && l.src) {
+          const b = await fetch(l.src).then((x) => (x.ok ? x.blob() : null)).catch(() => null)
+          if (b) assets.set(l.id, { name: l.src.split('/').pop() ?? l.libraryId, data: new Uint8Array(await b.arrayBuffer()) })
+        }
+        return l
+      }),
+    )
+    return { cfg: { ...defaultConfig(), ...o.config, logos, layers } as KitConfig, assets }
+  }
+
+  const templateFor = async (bikeId: string) => {
+    await loadTemplates()
+    const t = useTemplates.getState().templates[bikeId]
+    let svgText = t?.svgText
+    if (t && !svgText && mode === 'online') {
+      const res = await api(`/api/admin?op=file&path=templates/${bikeId}.svg`, pw)
+      if (res.ok) svgText = await res.text()
+    }
+    return t ? { ...t, svgText } : undefined
+  }
+
+  const productionPack = async (cfg: KitConfig, orderId: string, assets: Map<string, Asset>) => {
+    const [{ buildProductionPack }, template] = await Promise.all([import('../lib/production'), templateFor(cfg.bikeId)])
+    await ensureAssets(cfg)
+    const pack = await buildProductionPack(cfg, template, { orderId, assets })
+    const url = URL.createObjectURL(pack.zip)
+    const a = Object.assign(document.createElement('a'), { href: url, download: pack.fileName })
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 5000)
+    return pack
+  }
+
+  const productionOrder = async (o: Order) => {
+    setWorking(`${o.id}-pack`)
+    setError(null)
+    try {
+      const { cfg, assets } = await restore(o)
+      await productionPack(cfg, o.id, assets)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not build the production files')
+    } finally {
+      setWorking(null)
+    }
+  }
+
   const printOrder = async (o: Order) => {
     setWorking(o.id)
     try {
@@ -456,24 +525,50 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
     }
   }
 
-  const fromLink = async () => {
+  // A design from a share link: long (?d=) or saved on our server (?s=).
+  const designFromLink = async () => {
+    const sid = /[?&]s=([^&#]+)/.exec(link)?.[1]
+    if (sid) return await loadShared(sid)
+    return decodeConfig(/[?&]d=([^&#]+)/.exec(link)?.[1] ?? link.trim())
+  }
+  const fromLink = async (pack = false) => {
     setLinkError(null)
-    const code = /[?&]d=([^&#]+)/.exec(link)?.[1] ?? link.trim()
-    const cfg = decodeConfig(code)
+    const cfg = await designFromLink()
     if (!cfg) return setLinkError('That does not look like a design link. Copy the full link from the configurator’s Share button.')
-    const file = await fileFor(cfg)
-    downloadText(file.svg, file.fileName)
+    try {
+      setWorking('link')
+      if (pack) {
+        // Library logos are files on this site: include them.
+        const assets = new Map<string, Asset>()
+        for (const l of cfg.layers)
+          if (l.libraryId && l.src) {
+            const b = await fetch(l.src).then((x) => (x.ok ? x.blob() : null)).catch(() => null)
+            if (b) assets.set(l.id, { name: l.src.split('/').pop() ?? l.libraryId, data: new Uint8Array(await b.arrayBuffer()) })
+          }
+        await productionPack(cfg, `design-${new Date().toISOString().slice(0, 10)}`, assets)
+      } else {
+        const file = await fileFor(cfg)
+        downloadText(file.svg, file.fileName)
+      }
+    } catch (e) {
+      setLinkError(e instanceof Error ? e.message : 'Could not build the files')
+    } finally {
+      setWorking(null)
+    }
   }
 
   return (
     <div className="orders">
       <section className="order-tool">
-        <h2>Print file from a design link</h2>
-        <p className="lead">Paste a customer’s saved design link to download its Illustrator-ready SVG. Uploaded logos are not part of links.</p>
+        <h2>Files from a design link</h2>
+        <p className="lead">Paste a customer’s design link (from the Share button) to download its print file or the full production pack. Short links include uploaded logos; long links do not.</p>
         <div className="row-inline">
           <input className="input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…/configurator?d=…" aria-label="Design link" aria-describedby={linkError ? 'link-error' : undefined} />
-          <button className="btn btn-primary btn-sm" onClick={fromLink} disabled={!link.trim()}>
+          <button className="btn btn-ghost btn-sm" onClick={() => fromLink(false)} disabled={!link.trim() || !!working}>
             <Icon name="download" size={16} /> Print file
+          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => fromLink(true)} disabled={!link.trim() || !!working} aria-busy={working === 'link'}>
+            <Icon name="download" size={16} /> {working === 'link' ? 'Building…' : 'Production files'}
           </button>
         </div>
         {linkError && (
@@ -513,6 +608,9 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
               <div className="review-actions" style={{ marginTop: 0 }}>
                 <button className="btn btn-primary btn-sm" onClick={() => printOrder(o)} disabled={working === o.id} aria-busy={working === o.id}>
                   <Icon name="download" size={16} /> {working === o.id ? 'Building…' : 'Print file'}
+                </button>
+                <button className="btn btn-primary btn-sm" onClick={() => productionOrder(o)} disabled={!!working} aria-busy={working === `${o.id}-pack`}>
+                  <Icon name="download" size={16} /> {working === `${o.id}-pack` ? 'Building…' : 'Production files (ZIP)'}
                 </button>
                 <AppLink className="btn btn-ghost btn-sm" to={`/configurator?d=${encodeConfig({ ...defaultConfig(), ...o.config, logos: [], layers: (o.config.layers ?? []).filter((l) => !l.path) })}`} target="_blank">
                   Open design

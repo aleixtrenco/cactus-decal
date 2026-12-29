@@ -36,7 +36,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (op === 'file') {
       const path = String(req.query.path ?? '')
-      if (!/^(logos|templates|orders)\/[\w.-]+$/.test(path)) return res.status(400).json({ error: 'Bad path' })
+      if (!/^(logos|templates|orders|originals)\/[\w.-]+$/.test(path)) return res.status(400).json({ error: 'Bad path' })
       const r = await get(path, { access: ACCESS, useCache: false })
       if (!r || r.statusCode !== 200) return res.status(404).json({ error: 'Not found' })
       res.setHeader('Content-Type', r.blob.contentType)

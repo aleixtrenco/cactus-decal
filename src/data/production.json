@@ -1,0 +1,10 @@
+{
+  "_note": "Production file settings. bleedMm: artwork beyond the cut line. cutSpot: the spot colour name cutters read for cut lines (Roland, Mimaki, Summa: CutContour). Line widths in mm.",
+  "bleedMm": 3,
+  "cutSpot": "CutContour",
+  "cutColor": "#ec008c",
+  "cutStrokeMm": 0.25,
+  "bleedColor": "#00aeef",
+  "bleedStrokeMm": 0.2,
+  "marginMm": 10
+}

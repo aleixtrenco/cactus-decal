@@ -96,3 +96,15 @@ Logos customers can pick are listed in `public/logos/index.json`, grouped in cat
 Everything a customer can buy is in `src/data/prices.json`: kit prices, films, laminates, thicknesses, extras (with the designer proof), the neon-ink surcharge, and the production schedule (base working days, extra days per option, shipping days, order cut-off hour and holidays as `YYYY-MM-DD`). The website and the Stripe checkout both read it, so the price shown is the price charged. Add an option by adding an entry; its id is the key.
 
 Shared design links (`?s=<id>`) are stored by `api/share.ts` in the same Blob store as orders, with their uploaded images. Without the server (local preview) the link holds the design itself, without uploaded images.
+
+## Production files
+
+In Admin → Orders, **Production files (ZIP)** builds everything for one order (also from a design link):
+
+- `<order>_print.svg`: the full sheet at real size (mm), fully vector, with the layers **Artwork**, **Bleed** and **CutContour**. Lettering is outlined; base designs and SVG logos stay vector.
+- `<order>_print.pdf`: the same sheet as PDF, with PDF layers, and cut lines painted in the **CutContour** spot colour (read by Roland, Mimaki and Summa cutters).
+- `pieces/`: every piece on its own artboard at real size, same layers.
+- `logos/`: the customer's original uploads (full size, uploaded at checkout) and the library files used.
+- `<order>_job_sheet.pdf` and `<order>_job.json`: bike, template, scale, print size, film, laminate, thickness, extras (designer proof highlighted), design colours, part colours, number and name with fonts and outlines, every logo and photo with its part, printed size and resolution, bike colours, price, ship date and notes. Warnings (estimated size, outline-only cut lines) are shown at the top.
+
+The real size comes from the original template SVG's width and height (files without units are read at 72 or 96 px per inch, whichever matches the bike), checked against the size expected from the bike. Upload each model's original SVG in Admin → Bike templates for exact cut lines and size. Bleed, line widths and the cut spot name are in `src/data/production.json`.
