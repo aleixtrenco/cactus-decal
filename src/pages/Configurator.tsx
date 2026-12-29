@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Contours, Header } from '../components/Chrome'
 import DesignStep from '../components/DesignStep'
 import { sideOutlines, useAvailableBikes, useTemplates } from '../lib/templates'
@@ -13,6 +13,7 @@ import {
   EXTRAS,
   FINISHES,
   FILMS,
+  CART_LIMITS,
   NEON_SURCHARGE,
   formatDay,
   productionDays,
@@ -32,9 +33,10 @@ import {
   type FinishId,
   type MaterialId,
 } from '../data/pricing'
-import { decodeConfig, encodeConfig, loadShared, shareLink, storeOriginal } from '../lib/share'
+import { decodeConfig, loadShared, shareLink } from '../lib/share'
 import { lowResLayers } from '../lib/placement'
 import { ensureAssets, loadImage } from '../lib/graphics'
+import { useCart } from '../store/cart'
 import { STEPS, defaultConfig, platesOnly, priceInput, savedKit, useConfig, usesNeon, type PlasticsId } from '../store/config'
 import type { StageApi, View } from '../three/Stage'
 
@@ -76,7 +78,9 @@ export default function Configurator() {
       if (c) load(c)
     } else if (!kit && !sid) {
       // Pick up the kit this customer was designing on this device.
-      const saved = savedKit()
+      // Not when a kit was just opened from the cart (or is already loaded).
+      const fresh = JSON.stringify(useConfig.getState().config) === JSON.stringify(defaultConfig())
+      const saved = fresh ? savedKit() : null
       if (saved && JSON.stringify(saved.config) !== JSON.stringify(defaultConfig())) {
         load(saved.config)
         setToast('Welcome back: your last design was restored.')
@@ -266,7 +270,7 @@ export default function Configurator() {
                 {step === 0 && <BikeStep />}
                 {step === 1 && <DesignStep />}
                 {step === 2 && <ExtrasStep />}
-                {step === 3 && <ReviewStep onToast={setToast} onShare={share} />}
+                {step === 3 && <ReviewStep onToast={setToast} onShare={share} onCapture={() => stageApi.current?.capture()} />}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -606,20 +610,35 @@ function ExtrasStep() {
   )
 }
 
-function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShare: () => void }) {
+// A small JPEG of a picture (for the cart).
+async function smallPicture(src: string | null | undefined, width = 480) {
+  if (!src) return undefined
+  try {
+    const img = await loadImage(src)
+    const k = width / img.naturalWidth
+    const c = Object.assign(document.createElement('canvas'), { width, height: Math.round(img.naturalHeight * k) })
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.82)
+  } catch {
+    return undefined
+  }
+}
+
+function ReviewStep({ onToast, onShare, onCapture }: { onToast: (s: string) => void; onShare: () => void; onCapture: () => string | null | undefined }) {
   const { config, set } = useConfig()
   const [approved, setApproved] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [demo, setDemo] = useState(false)
+  // 'added' or 'updated' after the cart button, for the dialog.
+  const [added, setAdded] = useState<false | 'added' | 'updated'>(false)
   const [error, setError] = useState<string | null>(null)
   const bike = bikeById(config.bikeId)
 
   useEffect(() => {
-    if (!demo) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDemo(false)
+    if (!added) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setAdded(false)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [demo])
+  }, [added])
   const lines = priceLines(priceInput(config))
   const total = priceTotal(priceInput(config))
   // The design on the model's real print template (the file we print from).
@@ -672,66 +691,37 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
   const blurry = lowResLayers(config.layers, template, config)
   const logoNames = [...config.logos.map((l) => l.name), ...config.layers.filter((l) => l.logo).map((l) => l.name ?? 'Logo')]
 
-  const checkout = async () => {
+  // Adds the kit to the cart (or updates the one being edited), with a small
+  // picture of the 3D bike.
+  const editing = useCart((s) => s.editing)
+  const inCart = useCart((s) => s.items.some((i) => i.id === s.editing))
+  const toCart = async (asNew = false) => {
     setBusy(true)
-    setError(null)
     try {
-      const { logos, layers, ...rest } = config
-      // Upload logos and photos one by one first (keeps each request small).
-      const upload = async (dataUrl: string, name: string) => {
-        const up = await fetch('/api/logo', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ dataUrl }),
-        })
-        if (up.status === 404 || up.status === 405 || !up.headers.get('content-type')?.includes('json')) return null
-        const j = await up.json()
-        if (!up.ok) throw new Error(`${name}: ${j.error ?? 'upload failed'}`)
-        return j.path as string
-      }
-      const stored: { name: string; slot: string; path: string }[] = []
-      for (const l of logos) {
-        const path = await upload(l.src, l.name)
-        if (!path) return setDemo(true)
-        stored.push({ name: l.name, slot: l.slot, path })
-      }
-      const storedLayers = []
-      for (const l of layers) {
-        // Library logos are our own files and shared designs' images are
-        // stored already: sent by reference, not uploaded again.
-        if (l.kind !== 'image' || !l.src || !l.src.startsWith('data:')) {
-          storedLayers.push(l)
-          continue
-        }
-        const path = await upload(l.src, l.name ?? 'Photo')
-        if (!path) return setDemo(true)
-        // The customer's original file, full size, for production.
-        const originalPath = await storeOriginal(l.original, l.name)
-        storedLayers.push({ ...l, src: undefined, path, originalPath })
-      }
-      const res = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          config: { ...rest, layers: storedLayers },
-          logos: stored,
-          share: encodeConfig(config),
-        }),
-      })
-      if (res.status === 404 || res.status === 405 || !res.headers.get('content-type')?.includes('json')) {
-        setDemo(true)
+      const preview = await smallPicture(onCapture())
+      const cart = useCart.getState()
+      if (editing && inCart && !asNew) {
+        cart.update(editing, config, preview)
+        setAdded('updated')
         return
       }
-      const data = await res.json()
-      if (!res.ok || !data.url) throw new Error(data.error || 'Checkout failed')
-      window.location.href = data.url
-    } catch (e) {
-      setError(e instanceof Error ? `${e.message}. Please try again, or message us on WhatsApp.` : 'Checkout failed. Please try again.')
+      {
+        const id = cart.add(config, preview)
+        if (!id) return setError(`Your cart is full (${CART_LIMITS.maxItems} kits). Check out, or remove a kit first.`)
+        cart.setEditing(id)
+      }
+      setAdded('added')
     } finally {
       setBusy(false)
     }
   }
-
+  const navigate = useNavigate()
+  const another = () => {
+    useCart.getState().setEditing(null)
+    useConfig.getState().reset()
+    useConfig.setState({ step: 0 })
+    setAdded(false)
+  }
   return (
     <>
       <StepHead title="Review" lead="Check your proof carefully. This is what we print." />
@@ -805,9 +795,14 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
         <input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} />
         <span>I have checked my name, number, logos and colours. I understand you'll send a final proof before printing.</span>
       </label>
-      <button className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} disabled={!approved || busy} onClick={checkout} aria-busy={busy}>
-        <Icon name="lock" size={18} /> {busy ? 'Opening secure checkout…' : `Pay ${formatAED(total)}`}
+      <button className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} disabled={!approved || busy} onClick={() => toCart()} aria-busy={busy}>
+        <Icon name="cart" size={18} /> {editing && inCart ? 'Update kit in cart' : `Add to cart · ${formatAED(total)}`}
       </button>
+      {editing && inCart && (
+        <button className="btn btn-ghost btn-sm" style={{ width: '100%', marginTop: 8 }} disabled={!approved || busy} onClick={() => toCart(true)}>
+          <Icon name="plus" size={16} /> Add as a new kit
+        </button>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -821,25 +816,35 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
           <Icon name="share" size={16} /> Save link
         </button>
       </div>
-      <p className="note">Secure payment by Stripe. Card, Apple Pay and Google Pay accepted.</p>
+      <p className="note">Add more kits, then check out securely with Stripe: card, Apple Pay and Google Pay.</p>
       <AnimatePresence>
-        {demo && (
-          <motion.div className="dialog-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDemo(false)}>
+        {added && (
+          <motion.div className="dialog-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAdded(false)}>
             <motion.div
               className="dialog"
               role="dialog"
               aria-modal="true"
-              aria-labelledby="demo-title"
+              aria-labelledby="added-title"
               initial={{ scale: 0.94, y: 12 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.96, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
             >
-              <h2 id="demo-title">Preview mode</h2>
-              <p>Payments aren't connected on this preview. Once the site is deployed with your Stripe keys, this button opens a secure Stripe checkout for {formatAED(total)}.</p>
+              <h2 id="added-title">
+                <Icon name="check" size={20} /> {added === 'updated' ? 'Saved in your cart' : 'Added to your cart'}
+              </h2>
+              <p>
+                {bike.make} {bike.model} · {formatAED(total)}. Ships by {formatDay(shipEstimate({ finish: config.finish, film: config.film, material: config.material, extras: config.extras }).ships)}.
+              </p>
               <div className="actions">
-                <button className="btn btn-primary btn-sm" onClick={() => setDemo(false)} autoFocus>
-                  Got it
+                <button className="btn btn-primary btn-sm" onClick={() => navigate('/cart')} autoFocus>
+                  Go to cart
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={another}>
+                  Design another kit
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setAdded(false)}>
+                  Keep editing
                 </button>
               </div>
             </motion.div>

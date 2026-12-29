@@ -1,3 +1,6 @@
+import { useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useCart } from '../store/cart'
 import { motion } from 'framer-motion'
 import AppLink from '../components/AppLink'
 import { Footer, Header } from '../components/Chrome'
@@ -5,6 +8,12 @@ import Icon from '../components/Icon'
 import { CONTACT } from '../data/site'
 
 export default function Result({ ok }: { ok: boolean }) {
+  const [params] = useSearchParams()
+  const order = params.get('order')
+  // Paid: the cart is done (the designs stay saved on this device).
+  useEffect(() => {
+    if (ok && params.get('session_id')) useCart.getState().clear()
+  }, [ok, params])
   return (
     <>
       <Header solid />
@@ -26,13 +35,18 @@ export default function Result({ ok }: { ok: boolean }) {
               </>
             )}
           </h1>
+          {ok && order && (
+            <p className="order-no">
+              Order <b>{order}</b>
+            </p>
+          )}
           <p>
             {ok
               ? `Thanks for your order. We'll send your final proof by email and WhatsApp within one working day. Questions? Message us on ${CONTACT.whatsapp}.`
-              : 'Your design is still saved in this browser tab. Head back to the configurator to finish your order whenever you are ready.'}
+              : 'Your kits are still in your cart. Check out whenever you are ready.'}
           </p>
-          <AppLink to={ok ? '/' : '/configurator'} className="btn btn-primary">
-            {ok ? 'Back to home' : 'Back to my design'} <Icon name="arrow" size={18} />
+          <AppLink to={ok ? '/' : '/cart'} className="btn btn-primary">
+            {ok ? 'Back to home' : 'Back to my cart'} <Icon name="arrow" size={18} />
           </AppLink>
         </motion.div>
       </main>

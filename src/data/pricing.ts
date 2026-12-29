@@ -100,13 +100,18 @@ export function productionDays(p: Pick<PriceInput, 'finish' | 'film' | 'material
   return S.productionDays + (FILMS[p.film ?? 'white'].days ?? 0) + (FINISHES[p.finish].days ?? 0) + (MATERIALS[p.material].days ?? 0) + p.extras.reduce((s, x) => s + (EXTRAS[x]?.days ?? 0), 0)
 }
 
-// When an order placed now ships, and arrives in the UAE.
-export function shipEstimate(p: Pick<PriceInput, 'finish' | 'film' | 'material' | 'extras'>, now = new Date()) {
+export type ShippingId = keyof typeof PRICES.shipping
+export const SHIPPING: Record<ShippingId, { label: string; price: number; note: string; countries: string[]; days: number[] }> = PRICES.shipping
+export const CART_LIMITS = PRICES.cart
+
+// When an order placed now ships, and arrives (in the UAE unless another
+// delivery is given).
+export function shipEstimate(p: Pick<PriceInput, 'finish' | 'film' | 'material' | 'extras'>, now = new Date(), delivery: ShippingId = 'ae') {
   // Orders after the cut-off, or on a day off, start the next working day.
   let start = new Date(now)
   if (!isWorkday(start) || start.getHours() >= S.cutoffHour) start = addWorkdays(start, 1)
   const ships = addWorkdays(start, productionDays(p) - 1)
-  const [a, b] = S.shippingDays.AE
+  const [a, b] = SHIPPING[delivery].days
   return { ships, arrives: [addWorkdays(ships, a), addWorkdays(ships, b)] as [Date, Date] }
 }
 

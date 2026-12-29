@@ -1,38 +1,168 @@
 {
-  "_note": "All prices in AED. Kit prices are Cactus Decal Lab's real prices; film, laminate, thickness and extras prices are PLACEHOLDERS until confirmed. Days are working days (Monday to Friday). The website and the Stripe checkout both read this file, so the price a customer sees is the price they pay.",
+  "_note": "All prices in AED. Kit prices are Cactus Decal Lab's real prices; film, laminate, thickness and extras prices are PLACEHOLDERS until confirmed. Days are working days (Monday to Friday). The website and the Stripe checkout both read this file, so the price a customer sees is the price they pay. Delivery prices and days are per order (shipping), not per kit.",
   "kits": {
-    "MX": { "label": "Custom motocross graphics kit", "price": 900 },
-    "Trail": { "label": "Custom trail bike graphics kit", "price": 1300 },
-    "plates": { "label": "Custom number plates (front + sides)", "price": 400 }
+    "MX": {
+      "label": "Custom motocross graphics kit",
+      "price": 900
+    },
+    "Trail": {
+      "label": "Custom trail bike graphics kit",
+      "price": 1300
+    },
+    "plates": {
+      "label": "Custom number plates (front + sides)",
+      "price": 400
+    }
   },
   "films": {
-    "white": { "label": "White film", "price": 0, "note": "Bright, true colours on a white base", "days": 0 },
-    "neon": { "label": "Neon film", "price": 200, "note": "Fluorescent base: colours glow in daylight", "days": 1 },
-    "chrome": { "label": "Chrome film", "price": 350, "note": "Mirror base: light colours shine metallic", "days": 2 }
+    "white": {
+      "label": "White film",
+      "price": 0,
+      "note": "Bright, true colours on a white base",
+      "days": 0
+    },
+    "neon": {
+      "label": "Neon film",
+      "price": 200,
+      "note": "Fluorescent base: colours glow in daylight",
+      "days": 1
+    },
+    "chrome": {
+      "label": "Chrome film",
+      "price": 350,
+      "note": "Mirror base: light colours shine metallic",
+      "days": 2
+    }
   },
   "laminates": {
-    "gloss": { "label": "Gloss", "price": 0, "note": "Deep shine, easiest to clean", "days": 0 },
-    "matte": { "label": "Matte", "price": 150, "note": "Stealth look, no glare", "days": 0 },
-    "gold": { "label": "Gold flake", "price": 300, "note": "Gold glitter that sparkles in the sun", "days": 1 },
-    "holo": { "label": "Holo flake", "price": 400, "note": "Rainbow glitter that shifts with the light", "days": 1 }
+    "gloss": {
+      "label": "Gloss",
+      "price": 0,
+      "note": "Deep shine, easiest to clean",
+      "days": 0
+    },
+    "matte": {
+      "label": "Matte",
+      "price": 150,
+      "note": "Stealth look, no glare",
+      "days": 0
+    },
+    "gold": {
+      "label": "Gold flake",
+      "price": 300,
+      "note": "Gold glitter that sparkles in the sun",
+      "days": 1
+    },
+    "holo": {
+      "label": "Holo flake",
+      "price": 400,
+      "note": "Rainbow glitter that shifts with the light",
+      "days": 1
+    }
   },
   "materials": {
-    "standard": { "label": "Race 0.21 mm", "price": 0, "note": "Standard thickness", "days": 0 },
-    "premium": { "label": "Armour 0.40 mm", "price": 200, "note": "Extra thick for roost and boots", "days": 1 }
+    "standard": {
+      "label": "Race 0.21 mm",
+      "price": 0,
+      "note": "Standard thickness",
+      "days": 0
+    },
+    "premium": {
+      "label": "Armour 0.40 mm",
+      "price": 200,
+      "note": "Extra thick for roost and boots",
+      "days": 1
+    }
   },
   "extras": {
-    "proof": { "label": "Designer proof", "price": 100, "note": "One of our designers checks and tidies your design and sends a proof to approve before printing", "days": 2 },
-    "seat": { "label": "Gripper seat cover", "price": 350, "note": "Printed to match your design", "days": 2 },
-    "mini": { "label": "Mini plates", "price": 60, "note": "Helmet and pit-board size", "days": 0 },
-    "fork": { "label": "Fork stickers", "price": 80, "note": "Matching decals for the fork tubes", "days": 0 },
-    "rims": { "label": "Rim decals", "price": 120, "note": "Matching stripes for both rims", "days": 0 },
-    "install": { "label": "Professional fitting (Dubai)", "price": 150, "note": "We apply it at our workshop", "days": 1 }
+    "proof": {
+      "label": "Designer proof",
+      "price": 100,
+      "note": "One of our designers checks and tidies your design and sends a proof to approve before printing",
+      "days": 2
+    },
+    "seat": {
+      "label": "Gripper seat cover",
+      "price": 350,
+      "note": "Printed to match your design",
+      "days": 2
+    },
+    "mini": {
+      "label": "Mini plates",
+      "price": 60,
+      "note": "Helmet and pit-board size",
+      "days": 0
+    },
+    "fork": {
+      "label": "Fork stickers",
+      "price": 80,
+      "note": "Matching decals for the fork tubes",
+      "days": 0
+    },
+    "rims": {
+      "label": "Rim decals",
+      "price": 120,
+      "note": "Matching stripes for both rims",
+      "days": 0
+    },
+    "install": {
+      "label": "Professional fitting (Dubai)",
+      "price": 150,
+      "note": "We apply it at our workshop",
+      "days": 1
+    }
   },
-  "neonInks": { "label": "Neon inks", "price": 75 },
+  "neonInks": {
+    "label": "Neon inks",
+    "price": 75
+  },
   "schedule": {
     "productionDays": 4,
-    "shippingDays": { "AE": [1, 2], "GCC": [3, 5] },
     "cutoffHour": 14,
     "holidays": []
+  },
+  "shipping": {
+    "ae": {
+      "label": "Delivery in the UAE",
+      "price": 0,
+      "note": "Free, 1–2 working days after it ships",
+      "countries": [
+        "AE"
+      ],
+      "days": [
+        1,
+        2
+      ]
+    },
+    "gcc": {
+      "label": "Delivery to the GCC",
+      "price": 75,
+      "note": "Saudi Arabia, Oman, Qatar, Bahrain, Kuwait: 3–5 working days",
+      "countries": [
+        "SA",
+        "OM",
+        "QA",
+        "BH",
+        "KW"
+      ],
+      "days": [
+        3,
+        5
+      ]
+    },
+    "pickup": {
+      "label": "Pick up in Dubai",
+      "price": 0,
+      "note": "From our workshop, once it is ready",
+      "countries": [],
+      "days": [
+        0,
+        0
+      ]
+    }
+  },
+  "cart": {
+    "maxItems": 10,
+    "maxQuantity": 5
   }
 }

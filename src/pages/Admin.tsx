@@ -14,6 +14,7 @@ import { buildPrintSvg, downloadText } from '../lib/printSvg'
 import { decodeConfig, encodeConfig, loadShared } from '../lib/share'
 import type { Asset } from '../lib/production'
 import { loadTemplates, parseTemplate, useTemplates, type BikeTemplate } from '../lib/templates'
+import { kitDesignById, loadKitDesigns, useKitDesigns } from '../lib/kitDesigns'
 import { defaultConfig, type KitConfig } from '../store/config'
 
 type Mode = 'online' | 'offline'
@@ -398,12 +399,23 @@ interface Order {
   sessionId?: string
   paymentStatus?: string
   customer?: { name?: string; email?: string; phone?: string }
-  config: Omit<KitConfig, 'logos' | 'layers'> & { logos: { name: string; slot: LogoSlot; path: string }[]; layers?: (KitConfig['layers'][number] & { path?: string })[] }
+  config: OrderConfig
+  // Orders from the cart: every kit with its quantity (older orders have
+  // only `config`).
+  items?: { config: OrderConfig; quantity: number; name?: string; total?: number }[]
+  delivery?: { label: string; price: number }
   total: number
 }
+type OrderConfig = Omit<KitConfig, 'logos' | 'layers'> & { logos?: { name: string; slot: LogoSlot; path: string }[]; layers?: (KitConfig['layers'][number] & { path?: string })[] }
+const kitsOf = (o: Order) => (o.items?.length ? o.items : [{ config: o.config, quantity: 1 }])
 
 function Orders({ pw, mode }: { pw: string; mode: Mode }) {
   const [orders, setOrders] = useState<Order[] | null>(null)
+  // Base design names for the order list.
+  useKitDesigns((s) => s.designs)
+  useEffect(() => {
+    loadKitDesigns()
+  }, [])
   const [error, setError] = useState<string | null>(null)
   const [link, setLink] = useState('')
   const [linkError, setLinkError] = useState<string | null>(null)
@@ -434,18 +446,18 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
 
   // The order's design with its images back in, and the original files
   // (customer uploads at full size, library logos) for production.
-  const restore = async (o: Order) => {
+  const restore = async (oc: OrderConfig) => {
     const fetchFile = async (path: string) => {
       const r = await api(`/api/admin?op=file&path=${encodeURIComponent(path)}`, pw)
       if (!r.ok) throw new Error(`Missing file ${path}`)
       return await r.blob()
     }
     const logos = await Promise.all(
-      o.config.logos.map(async (l, i) => ({ id: String(i), name: l.name, slot: l.slot, src: await blobToDataUrl(await fetchFile(l.path)) })),
+      (oc.logos ?? []).map(async (l, i) => ({ id: String(i), name: l.name, slot: l.slot, src: await blobToDataUrl(await fetchFile(l.path)) })),
     )
     const assets = new Map<string, Asset>()
     const layers = await Promise.all(
-      (o.config.layers ?? []).map(async ({ path, ...l }) => {
+      (oc.layers ?? []).map(async ({ path, ...l }) => {
         if (l.originalPath) {
           // Print from the original file; keep it in the pack too.
           const b = await fetchFile(l.originalPath).catch(() => null)
@@ -462,7 +474,7 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
         return l
       }),
     )
-    return { cfg: { ...defaultConfig(), ...o.config, logos, layers } as KitConfig, assets }
+    return { cfg: { ...defaultConfig(), ...oc, logos, layers } as KitConfig, assets }
   }
 
   const templateFor = async (bikeId: string) => {
@@ -487,12 +499,15 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
     return pack
   }
 
-  const productionOrder = async (o: Order) => {
-    setWorking(`${o.id}-pack`)
+  // Kit `n` of an order (its own job number when the order has several).
+  const kitId = (o: Order, n: number) => (kitsOf(o).length > 1 ? `${o.id}-${n + 1}` : o.id)
+  const productionOrder = async (o: Order, n = 0) => {
+    setWorking(`${kitId(o, n)}-pack`)
     setError(null)
     try {
-      const { cfg, assets } = await restore(o)
-      await productionPack(cfg, o.id, assets)
+      const kit = kitsOf(o)[n]
+      const { cfg, assets } = await restore(kit.config)
+      await productionPack({ ...cfg, notes: [cfg.notes, kit.quantity > 1 ? `QUANTITY: ${kit.quantity} sets` : ''].filter(Boolean).join(' · ') }, kitId(o, n), assets)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not build the production files')
     } finally {
@@ -500,26 +515,14 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
     }
   }
 
-  const printOrder = async (o: Order) => {
-    setWorking(o.id)
+  const printOrder = async (o: Order, n = 0) => {
+    setWorking(kitId(o, n))
     try {
-      const logos = await Promise.all(
-        o.config.logos.map(async (l, i) => {
-          const r = await api(`/api/admin?op=file&path=${encodeURIComponent(l.path)}`, pw)
-          return { id: String(i), name: l.name, slot: l.slot, src: await blobToDataUrl(await r.blob()) }
-        }),
-      )
-      // Customer photos are stored separately; bring them back into the design.
-      const layers = await Promise.all(
-        (o.config.layers ?? []).map(async ({ path, ...l }) => {
-          if (!path) return l
-          const r = await api(`/api/admin?op=file&path=${encodeURIComponent(path)}`, pw)
-          return { ...l, src: await blobToDataUrl(await r.blob()) }
-        }),
-      )
-      const cfg: KitConfig = { ...defaultConfig(), ...o.config, logos, layers }
+      const { cfg } = await restore(kitsOf(o)[n].config)
       const file = await fileFor(cfg)
-      downloadText(file.svg, `${o.id}-${file.fileName}`)
+      downloadText(file.svg, `${kitId(o, n)}-${file.fileName}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not build the print file')
     } finally {
       setWorking(null)
     }
@@ -589,8 +592,8 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
       {orders && orders.length === 0 && <p className="lead">No orders yet.</p>}
       <ul className="order-list">
         {orders?.map((o) => {
-          const bike = bikeById(o.config.bikeId)
           const paid = o.paymentStatus === 'paid'
+          const kits = kitsOf(o)
           return (
             <li key={o.id}>
               <div>
@@ -599,23 +602,38 @@ function Orders({ pw, mode }: { pw: string; mode: Mode }) {
                 <small>{new Date(o.createdAt).toLocaleString('en-AE', { dateStyle: 'medium', timeStyle: 'short' })}</small>
               </div>
               <div>
-                {bike.make} {bike.model} · {designById(o.config.designId).name} · {o.config.rider.name} #{o.config.rider.number}
+                {kits.length} {kits.length === 1 ? 'kit' : 'kits'}
+                {o.delivery ? ` · ${o.delivery.label}` : ''}
                 <small>
                   {o.customer?.name ?? ''} {o.customer?.phone ?? ''} {o.customer?.email ?? ''}
                 </small>
               </div>
               <div className="amt">{formatAED(o.total)}</div>
-              <div className="review-actions" style={{ marginTop: 0 }}>
-                <button className="btn btn-primary btn-sm" onClick={() => printOrder(o)} disabled={working === o.id} aria-busy={working === o.id}>
-                  <Icon name="download" size={16} /> {working === o.id ? 'Building…' : 'Print file'}
-                </button>
-                <button className="btn btn-primary btn-sm" onClick={() => productionOrder(o)} disabled={!!working} aria-busy={working === `${o.id}-pack`}>
-                  <Icon name="download" size={16} /> {working === `${o.id}-pack` ? 'Building…' : 'Production files (ZIP)'}
-                </button>
-                <AppLink className="btn btn-ghost btn-sm" to={`/configurator?d=${encodeConfig({ ...defaultConfig(), ...o.config, logos: [], layers: (o.config.layers ?? []).filter((l) => !l.path) })}`} target="_blank">
-                  Open design
-                </AppLink>
-              </div>
+              <ul className="order-kits">
+                {kits.map((k, n) => {
+                  const bike = bikeById(k.config.bikeId)
+                  const id = kitId(o, n)
+                  return (
+                    <li key={n}>
+                      <span>
+                        <b>{kits.length > 1 ? id : 'Kit'}</b> {k.quantity > 1 ? `${k.quantity} × ` : ''}
+                        {bike.make} {bike.model} · {kitDesignById(k.config.kitDesign?.id)?.name ?? designById(k.config.designId).name} · {k.config.rider.name} #{k.config.rider.number}
+                      </span>
+                      <span className="review-actions" style={{ marginTop: 0 }}>
+                        <button className="btn btn-ghost btn-sm" onClick={() => printOrder(o, n)} disabled={!!working} aria-busy={working === id}>
+                          <Icon name="download" size={16} /> {working === id ? 'Building…' : 'Print file'}
+                        </button>
+                        <button className="btn btn-primary btn-sm" onClick={() => productionOrder(o, n)} disabled={!!working} aria-busy={working === `${id}-pack`}>
+                          <Icon name="download" size={16} /> {working === `${id}-pack` ? 'Building…' : 'Production files (ZIP)'}
+                        </button>
+                        <AppLink className="btn btn-ghost btn-sm" to={`/configurator?d=${encodeConfig({ ...defaultConfig(), ...k.config, logos: [], layers: (k.config.layers ?? []).filter((l) => !l.path) } as KitConfig)}`} target="_blank">
+                          Open design
+                        </AppLink>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
             </li>
           )
         })}

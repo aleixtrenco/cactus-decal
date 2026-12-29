@@ -35,6 +35,7 @@ const PATHS = {
   redo: 'm15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
   reset: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   flip: 'M12 3v18M8 7 3 12l5 5V7zM16 7l5 5-5 5V7z',
+  cart: 'M3 4h2.2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20.6 8H6.1M9.5 20.5h.01M17.5 20.5h.01',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
 } as const
 

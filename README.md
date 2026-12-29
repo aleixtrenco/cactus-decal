@@ -108,3 +108,11 @@ In Admin → Orders, **Production files (ZIP)** builds everything for one order 
 - `<order>_job_sheet.pdf` and `<order>_job.json`: bike, template, scale, print size, film, laminate, thickness, extras (designer proof highlighted), design colours, part colours, number and name with fonts and outlines, every logo and photo with its part, printed size and resolution, bike colours, price, ship date and notes. Warnings (estimated size, outline-only cut lines) are shown at the top.
 
 The real size comes from the original template SVG's width and height (files without units are read at 72 or 96 px per inch, whichever matches the bike), checked against the size expected from the bike. Upload each model's original SVG in Admin → Bike templates for exact cut lines and size. Bleed, line widths and the cut spot name are in `src/data/production.json`.
+
+## Cart and checkout (Stripe)
+
+Customers add each finished kit to the cart from the Review step, then design more kits or go to `/cart`. The cart is saved on their device (IndexedDB) until they pay. In the cart they change quantities (up to 5 per kit, 10 kits per order), edit, duplicate or remove kits, and choose delivery (UAE, GCC or pick-up, from `shipping` in `src/data/prices.json`).
+
+Checkout uploads each kit's images (designer copies to `logos/`, originals to `originals/`), then `api/checkout.ts` prices every kit again from `prices.json` (`src/data/order.ts`, shared with the cart page), creates one Stripe Checkout session (one line per kit, the chosen delivery as the shipping rate, addresses limited to that delivery's countries), and stores the order with every kit in `orders/<id>.json`. The success page shows the order number and empties the cart. In Admin → Orders each kit has its own print file and production pack (order number `-1`, `-2` …; quantity on the job sheet).
+
+Needs, in Vercel: `STRIPE_SECRET_KEY`, and a connected Blob store.

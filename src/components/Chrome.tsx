@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import AppLink from './AppLink'
 import { CONTACT } from '../data/site'
+import { cartCount, useCart } from '../store/cart'
 import Icon from './Icon'
 
 const LINKS = [
@@ -34,6 +35,21 @@ function SectionLink({ id, children, onClick }: { id: string; children: ReactNod
     >
       {children}
     </a>
+  )
+}
+
+// The cart icon with the number of kits in it.
+function CartButton() {
+  const count = useCart((s) => cartCount(s.items))
+  return (
+    <AppLink to="/cart" className="icon-btn cart-btn" aria-label={count ? `Cart, ${count} ${count === 1 ? 'kit' : 'kits'}` : 'Cart'}>
+      <Icon name="cart" />
+      {count > 0 && (
+        <span className="cart-count" aria-hidden="true">
+          {count}
+        </span>
+      )}
+    </AppLink>
   )
 }
 
@@ -73,6 +89,7 @@ export function Header({ solid = false }: { solid?: boolean }) {
             </SectionLink>
           ))}
         </nav>
+        <CartButton />
         <AppLink to="/configurator" className="btn btn-primary btn-sm">
           Design your kit <Icon name="arrow" size={18} />
         </AppLink>

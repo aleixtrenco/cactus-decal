@@ -9,6 +9,7 @@ import Result from './pages/Result'
 import { loadTemplates } from './lib/templates'
 
 const Admin = lazy(() => import('./pages/Admin'))
+const Cart = lazy(() => import('./pages/Cart'))
 
 // Sandboxed previews can't change the page URL, so they keep the route in
 // memory. The real site uses normal URLs (/configurator, /admin).
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/configurator" element={<Configurator />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/cart" element={<Cart />} />
             <Route path="/checkout/success" element={<Result ok />} />
             <Route path="/checkout/cancel" element={<Result ok={false} />} />
             <Route path="*" element={<Home />} />
