@@ -119,7 +119,7 @@ function Ticker() {
 const STEPS: [string, string][] = [
   ['Pick your bike', 'Choose your make, model and year so every panel is cut to fit.'],
   ['Design it', 'Click any piece of your template to colour it and add shapes, text, logos and your name and number.'],
-  ['Pick your finish', 'Gloss, matte, chrome or holographic, plus any extras.'],
+  ['Pick your finish', 'White, neon or chrome film, then gloss, matte, gold-flake or holo-flake laminate.'],
   ['We print & ship', 'Approve your proof and we print in Dubai, then ship or fit it.'],
 ]
 
@@ -128,7 +128,7 @@ const FEATURES: [IconName, string, string][] = [
   ['palette', 'Every piece, your colours', 'Click a piece to colour it, including gradients and neon inks.'],
   ['hash', 'Name & number', 'Race fonts, plate colours and outlines that stay readable.'],
   ['upload', 'Your sponsor logos', 'Upload team and sponsor logos and place them on the kit.'],
-  ['sparkle', 'Four finishes', 'Gloss, matte, chrome or holographic, previewed in real light.'],
+  ['sparkle', 'Films and laminates', 'Neon and chrome films, gloss, matte and flake laminates, previewed in real light.'],
   ['tag', 'Instant AED pricing', 'The price updates with every option. No surprises.'],
 ]
 
@@ -309,7 +309,7 @@ export default function Home() {
                 <h2 className="display">Pick your shine</h2>
               </Reveal>
               <Reveal delay={0.1}>
-                <p>Every finish is previewed in real lighting in the configurator, so you know exactly how it catches the sun.</p>
+                <p>Every laminate is previewed in real lighting in the configurator, so you know exactly how it catches the sun. Neon and chrome films are available too.</p>
               </Reveal>
             </div>
             <div className="finishes">

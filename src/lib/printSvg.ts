@@ -13,7 +13,7 @@ import s8Url from '@fontsource/saira/files/saira-latin-800-normal.woff?url'
 import { FONTS, fontById, isBuiltinFont } from '../data/fonts'
 import { bikeById, typeLabel } from '../data/bikes'
 import { designById } from '../data/designs'
-import { FINISHES, MATERIALS } from '../data/pricing'
+import { FILMS, FINISHES, MATERIALS } from '../data/pricing'
 import { pieceIdOf, platesOnly, type KitConfig, type LayerPanel } from '../store/config'
 import { drawFitArt, drawPieceLayer, drawUpright, fillPieceSolid, paintFrontPlate, paintSheet, pieceFill, riderId, riderLayers, WORLD, type Side } from './graphics'
 import { drawZones } from './zones'
@@ -412,7 +412,7 @@ export async function buildPrintSvg(cfg: KitConfig, template?: BikeTemplate, { i
 
   const info = [
     `CACTUS DECAL LAB · ${bike.make} ${bike.model} (${bike.years}) · ${platesOnly(cfg) ? 'NUMBER PLATES ONLY (front + sides)' : `${typeLabel(bike.type)} kit`}`,
-    `Design ${designById(cfg.designId).name} · ${FINISHES[cfg.finish].label} · ${MATERIALS[cfg.material].label}`,
+    `Design ${cfg.kitDesign?.id ?? designById(cfg.designId).name} · ${FILMS[cfg.film ?? 'white'].label} · ${FINISHES[cfg.finish].label} laminate · ${MATERIALS[cfg.material].label}`,
     `Rider ${cfg.rider.name || '-'} #${cfg.rider.number || '-'} · Colours ${Object.values(cfg.colors).join(' ')}`,
     template ? `Template ${t.fileName}${t.svgText ? '' : ' (outline copy: upload the original SVG in /admin for exact cut lines)'}` : 'No template for this model: built-in outlines, NOT for production.',
   ]

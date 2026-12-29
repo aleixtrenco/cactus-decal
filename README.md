@@ -90,3 +90,9 @@ Bike colours (frame, rims, ...) are preview-only. Which materials of each 3D mod
 ## Logo library
 
 Logos customers can pick are listed in `public/logos/index.json`, grouped in categories (`id`, `label`, `logos`). Each logo has an `id`, a `name` and a `src` (a file in `public/logos/`). SVG is best: it prints sharp at any size. Categories with no logos are shown as "coming soon". Only add logos you have the right to print.
+
+## Prices, options and ship dates
+
+Everything a customer can buy is in `src/data/prices.json`: kit prices, films, laminates, thicknesses, extras (with the designer proof), the neon-ink surcharge, and the production schedule (base working days, extra days per option, shipping days, order cut-off hour and holidays as `YYYY-MM-DD`). The website and the Stripe checkout both read it, so the price shown is the price charged. Add an option by adding an entry; its id is the key.
+
+Shared design links (`?s=<id>`) are stored by `api/share.ts` in the same Blob store as orders, with their uploaded images. Without the server (local preview) the link holds the design itself, without uploaded images.

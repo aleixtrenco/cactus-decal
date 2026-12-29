@@ -36,7 +36,7 @@ function tube(points: [number, number, number][], r: number) {
 const FINISH: Record<FinishId, Partial<THREE.MeshPhysicalMaterialParameters>> = {
   gloss: { roughness: 0.3, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, iridescence: 0 },
   matte: { roughness: 0.88, metalness: 0, clearcoat: 0, clearcoatRoughness: 1, iridescence: 0 },
-  chrome: { roughness: 0.16, metalness: 0.75, clearcoat: 1, clearcoatRoughness: 0.04, iridescence: 0 },
+  gold: { roughness: 0.25, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 0 },
   holo: { roughness: 0.22, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.05, iridescence: 1, iridescenceIOR: 1.7 },
 }
 

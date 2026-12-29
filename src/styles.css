@@ -822,6 +822,10 @@ p {
 .finish.matte::before {
   background: #1a1b18;
 }
+.finish.gold::before {
+  background: radial-gradient(circle at 20% 30%, #fff3c0 0 1.5px, transparent 2.5px), radial-gradient(circle at 70% 60%, #ffe27a 0 1.5px, transparent 2.5px), linear-gradient(135deg, #6e5214, #d9b04a 50%, #6a4e12);
+  background-size: 14px 14px, 19px 19px, auto;
+}
 .finish.chrome::before {
   background: linear-gradient(170deg, #f5f5f5 0%, #7d8287 30%, #e6e8ea 48%, #50555a 70%, #cfd2d5 100%);
 }
@@ -3711,4 +3715,69 @@ img.render {
   .design-tabs::before {
     display: none;
   }
+}
+
+/* ---------- Film, laminate, ship date ---------- */
+
+.finish-option {
+  gap: 12px;
+}
+.finish-chip {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.film-white {
+  background: #f6f6f2;
+}
+.film-neon {
+  background: linear-gradient(135deg, #c8ff3d, #ff2e63 55%, #ff8a00);
+  box-shadow: 0 0 12px rgba(200, 255, 61, 0.45);
+}
+.film-chrome {
+  background: linear-gradient(135deg, #6c7178 0%, #f4f6f8 28%, #8a9097 46%, #ffffff 62%, #5d6268 100%);
+}
+.lam-gloss {
+  background: linear-gradient(160deg, #2a2d33 0%, #2a2d33 40%, #9aa3ad 48%, #2a2d33 58%);
+}
+.lam-matte {
+  background: #3b3e44;
+}
+.lam-gold {
+  background: radial-gradient(circle at 20% 30%, #fff3c0 0 1.5px, transparent 2px), radial-gradient(circle at 70% 60%, #ffe27a 0 1.5px, transparent 2px), radial-gradient(circle at 45% 80%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 80% 20%, #ffd45a 0 1px, transparent 1.5px), linear-gradient(135deg, #8a6a1e, #d9b04a 50%, #7a5a16);
+  background-size: 10px 10px, 13px 13px, 9px 9px, 11px 11px, auto;
+}
+.lam-holo {
+  background: radial-gradient(circle at 25% 35%, #fff 0 1.2px, transparent 1.8px), radial-gradient(circle at 75% 65%, #fff 0 1.2px, transparent 1.8px), conic-gradient(from 30deg, #ff5ec4, #ffd36b, #6bffb8, #6bc8ff, #b06bff, #ff5ec4);
+  background-size: 9px 9px, 12px 12px, auto;
+}
+.ship-date {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  background: rgba(140, 214, 58, 0.07);
+  border: 1px solid rgba(140, 214, 58, 0.3);
+  border-radius: var(--r-md);
+  color: var(--cactus);
+}
+.ship-date b {
+  display: block;
+  color: var(--text);
+}
+.ship-date small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.ship-compact {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin-top: 2px;
+}
+.ship-date svg {
+  flex: none;
+  margin-top: 2px;
 }

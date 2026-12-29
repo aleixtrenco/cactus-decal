@@ -9,8 +9,8 @@ import Stripe from 'stripe'
 import { ACCESS } from './_lib.js'
 import { bikeById } from '../src/data/bikes.js'
 import { designById } from '../src/data/designs.js'
-import { EXTRAS, FINISHES, MATERIALS, priceLines, type ExtraId, type FinishId, type MaterialId } from '../src/data/pricing.js'
-import { NEON_HEXES } from '../src/data/designs.js'
+import { EXTRAS, MATERIALS, normalizeFinish, priceLines, type ExtraId, type MaterialId } from '../src/data/pricing.js'
+import { kitUsesNeon } from '../src/data/designs.js'
 
 const pick = <T extends string>(v: unknown, allowed: Record<T, unknown>, fallback: T): T =>
   typeof v === 'string' && v in allowed ? (v as T) : fallback
@@ -25,16 +25,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
   const c = body?.config ?? {}
 
-  const finish = pick<FinishId>(c.finish, FINISHES, 'gloss')
+  const { finish, film } = normalizeFinish(c.finish, c.film)
   const material = pick<MaterialId>(c.material, MATERIALS, 'standard')
   const extras = (Array.isArray(c.extras) ? c.extras : []).filter((x: unknown): x is ExtraId => typeof x === 'string' && x in EXTRAS)
-  const colours = [...Object.values(c.colors ?? {}), c.rider?.numberColor, c.rider?.plateColor, c.rider?.frontPlateColor, c.rider?.nameColor]
-  const usesNeon = colours.some((h) => typeof h === 'string' && NEON_HEXES.has(h))
+  const usesNeon = kitUsesNeon(c)
 
   const bike = bikeById(clip(c.bikeId, 40))
   const design = designById(c.designId)
   const kit = c.kit === 'plates' ? 'plates' : 'full'
-  const lines = priceLines({ kit, bikeType: bike.type, finish, material, extras, usesNeon })
+  const lines = priceLines({ kit, bikeType: bike.type, finish, film, material, extras, usesNeon })
 
   const origin = req.headers.origin ?? `https://${req.headers.host}`
   const stripe = new Stripe(key)

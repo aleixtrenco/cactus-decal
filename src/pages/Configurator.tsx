@@ -12,6 +12,12 @@ import { CONTACT } from '../data/site'
 import {
   EXTRAS,
   FINISHES,
+  FILMS,
+  NEON_SURCHARGE,
+  formatDay,
+  productionDays,
+  shipEstimate,
+  type FilmId,
   KIT_PARTS,
   PLATES_KIT,
   PLATES_PARTS,
@@ -26,10 +32,10 @@ import {
   type FinishId,
   type MaterialId,
 } from '../data/pricing'
-import { decodeConfig, encodeConfig } from '../lib/share'
+import { decodeConfig, encodeConfig, loadShared, shareLink } from '../lib/share'
 import { lowResLayers } from '../lib/placement'
 import { ensureAssets, loadImage } from '../lib/graphics'
-import { STEPS, defaultConfig, platesOnly, priceInput, savedKit, useConfig, type PlasticsId } from '../store/config'
+import { STEPS, defaultConfig, platesOnly, priceInput, savedKit, useConfig, usesNeon, type PlasticsId } from '../store/config'
 import type { StageApi, View } from '../three/Stage'
 
 const STEP_VIEW: View[] = ['three-quarter', 'right', 'three-quarter', 'three-quarter']
@@ -55,12 +61,20 @@ export default function Configurator() {
   // number-plates-only order.
   useEffect(() => {
     const d = params.get('d')
+    const sid = params.get('s')
     const kit = params.get('kit')
+    if (sid)
+      loadShared(sid).then((c) => {
+        if (c) {
+          load(c)
+          useConfig.setState({ past: [], future: [] })
+        } else setToast('That shared design could not be found.')
+      })
     if (kit === 'plates' || kit === 'full') useConfig.getState().set({ kit })
     if (d) {
       const c = decodeConfig(d)
       if (c) load(c)
-    } else if (!kit) {
+    } else if (!kit && !sid) {
       // Pick up the kit this customer was designing on this device.
       const saved = savedKit()
       if (saved && JSON.stringify(saved.config) !== JSON.stringify(defaultConfig())) {
@@ -82,10 +96,10 @@ export default function Configurator() {
 
   // The template is the main design surface; the 3D bike takes over on the
   // bike step and whenever the customer swaps it in.
-  const [main, setMain] = useState<'design' | '3d'>(step === 0 ? '3d' : 'design')
+  const [main, setMain] = useState<'design' | '3d'>(step === 0 || step === 2 ? '3d' : 'design')
   useEffect(() => {
     setView(STEP_VIEW[step])
-    setMain(step === 0 ? '3d' : 'design')
+    setMain(step === 0 || step === 2 ? '3d' : 'design')
   }, [step])
 
   useEffect(() => {
@@ -142,12 +156,13 @@ export default function Configurator() {
   }
 
   const share = async () => {
-    const url = `${location.origin}${location.pathname}${location.hash.split('?')[0]}?d=${encodeConfig(config)}`
+    setToast('Saving your design…')
+    const { url, complete } = await shareLink(config)
     try {
       if (navigator.share && window.innerWidth < 900) await navigator.share({ title: 'My Cactus Decal Lab kit', url })
       else {
         await navigator.clipboard.writeText(url)
-        setToast('Link copied. Open it any time to keep designing.')
+        setToast(complete ? 'Link copied. Open it any time to keep designing.' : 'Link copied. Uploaded photos and logos are not included in this link.')
       }
     } catch {
       /* user cancelled */
@@ -261,6 +276,7 @@ export default function Configurator() {
               <b>
                 <AnimatedNumber value={total} format={formatAED} />
               </b>
+              <ShipDate compact />
             </div>
             {step > 0 && (
               <button className="icon-btn" onClick={() => go(step - 1)} aria-label="Previous step">
@@ -479,12 +495,32 @@ function BikeStep() {
   )
 }
 
+// When the order ships and arrives, from its options.
+function ShipDate({ compact = false }: { compact?: boolean }) {
+  const config = useConfig((s) => s.config)
+  const est = shipEstimate({ finish: config.finish, film: config.film, material: config.material, extras: config.extras })
+  const days = productionDays({ finish: config.finish, film: config.film, material: config.material, extras: config.extras })
+  if (compact) return <small className="ship-compact">Ships by {formatDay(est.ships)}</small>
+  return (
+    <div className="group ship-date">
+      <Icon name="pin" size={18} />
+      <div>
+        <b>Ships by {formatDay(est.ships)}</b>
+        <small>
+          {days} working days to make it. Delivery in the UAE {formatDay(est.arrives[0])} – {formatDay(est.arrives[1])}
+          {config.extras.includes('proof') ? ', after you approve the designer proof' : ''}.
+        </small>
+      </div>
+    </div>
+  )
+}
+
 function ExtrasStep() {
   const { config, set, toggleExtra } = useConfig()
   const bike = bikeById(config.bikeId)
   return (
     <>
-      <StepHead title="Kit & finish" lead="Everything is fully custom. Choose the finish and any extras." />
+      <StepHead title="Kit & finish" lead="Choose the film we print on, the laminate on top, and any extras. The 3D bike shows how they look." />
       <div className="group">
         <div className="group-label">Your kit</div>
         <div className="option" aria-pressed="true" role="note">
@@ -496,10 +532,31 @@ function ExtrasStep() {
         </div>
       </div>
       <div className="group">
-        <div className="group-label">Finish</div>
+        <div className="group-label">
+          Film <span>What we print on</span>
+        </div>
+        <div className="options">
+          {(Object.keys(FILMS) as FilmId[]).map((f) => (
+            <button key={f} className="option finish-option" aria-pressed={(config.film ?? 'white') === f} onClick={() => set({ film: f })}>
+              <i className={`finish-chip film-${f}`} aria-hidden="true" />
+              <span>
+                <b>{FILMS[f].label}</b>
+                <small>{FILMS[f].note}</small>
+              </span>
+              <span className="price">{FILMS[f].price ? `+ ${formatAED(FILMS[f].price)}` : 'Included'}</span>
+            </button>
+          ))}
+        </div>
+        {usesNeon(config) && config.film !== 'neon' && <p className="hint">Your design uses neon colours: neon inks are added ({formatAED(NEON_SURCHARGE)}). With neon film they are included.</p>}
+      </div>
+      <div className="group">
+        <div className="group-label">
+          Laminate <span>The protective top layer</span>
+        </div>
         <div className="options">
           {(Object.keys(FINISHES) as FinishId[]).map((f) => (
-            <button key={f} className="option" aria-pressed={config.finish === f} onClick={() => set({ finish: f })}>
+            <button key={f} className="option finish-option" aria-pressed={config.finish === f} onClick={() => set({ finish: f })}>
+              <i className={`finish-chip lam-${f}`} aria-hidden="true" />
               <span>
                 <b>{FINISHES[f].label}</b>
                 <small>{FINISHES[f].note}</small>
@@ -508,9 +565,10 @@ function ExtrasStep() {
             </button>
           ))}
         </div>
+        <p className="hint">Turn the 3D bike to see how the film and laminate catch the light.</p>
       </div>
       <div className="group">
-        <div className="group-label">Material</div>
+        <div className="group-label">Thickness</div>
         <div className="options">
           {(Object.keys(MATERIALS) as MaterialId[]).map((m) => (
             <button key={m} className="option" aria-pressed={config.material === m} onClick={() => set({ material: m })}>
@@ -543,6 +601,7 @@ function ExtrasStep() {
           })}
         </div>
       </div>
+      <ShipDate />
     </>
   )
 }
@@ -601,7 +660,7 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
     ctx.font = 'italic 800 72px "Saira Extra Condensed"'
     ctx.fillText('CACTUS DECAL LAB · PROOF', 60, 100)
     ctx.font = '500 32px Saira'
-    ctx.fillText(`${bike.make} ${bike.model} (${bike.years}) · ${FINISHES[config.finish].label} · ${MATERIALS[config.material].label} · ${formatAED(total)}`, 60, 160)
+    ctx.fillText(`${bike.make} ${bike.model} (${bike.years}) · ${FILMS[config.film ?? 'white'].label} · ${FINISHES[config.finish].label} laminate · ${MATERIALS[config.material].label} · ${formatAED(total)}`, 60, 160)
     ctx.drawImage(img, 0, 200, W, H)
     const a = document.createElement('a')
     a.href = out.toDataURL('image/png')
@@ -638,7 +697,8 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
       }
       const storedLayers = []
       for (const l of layers) {
-        // Library logos are our own files: sent by reference, not uploaded.
+        // Library logos are our own files and shared designs' images are
+        // stored already: sent by reference, not uploaded again.
         if (l.kind !== 'image' || !l.src || !l.src.startsWith('data:')) {
           storedLayers.push(l)
           continue
@@ -702,6 +762,16 @@ function ReviewStep({ onToast, onShare }: { onToast: (s: string) => void; onShar
             <tr>
               <th scope="row">Logos</th>
               <td colSpan={2}>{logoNames.length ? logoNames.join(', ') : 'None'}</td>
+            </tr>
+            <tr>
+              <th scope="row">Film &amp; laminate</th>
+              <td colSpan={2}>
+                {FILMS[config.film ?? 'white'].label} · {FINISHES[config.finish].label} · {MATERIALS[config.material].label}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Ships by</th>
+              <td colSpan={2}>{formatDay(shipEstimate({ finish: config.finish, film: config.film, material: config.material, extras: config.extras }).ships)}</td>
             </tr>
             {lines.map((l) => (
               <tr key={l.label}>

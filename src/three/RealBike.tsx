@@ -15,7 +15,7 @@ import { loadModelParts, partsOfModel, useModelParts } from '../data/bikeParts'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import type { FinishId } from '../data/pricing'
+import type { FilmId, FinishId } from '../data/pricing'
 import { drawFitArt, drawLayer, drawPieceLayer, ensureAssets, loadImage, shroudBadgeBox, fillPieceSolid, frontPlateColor, paintDecalSheet, paintFrontPlate, paintSheet, pieceFill, riderId, riderLayers, sheetWidth, WORLD, type SeenArea, type Side } from '../lib/graphics'
 import { drawZones } from '../lib/zones'
 import { useSeen } from '../lib/seen'
@@ -37,12 +37,16 @@ const NO_DECAL = /tyre|tire|wheel|rim|spoke|hub|chain|sprocket|exhaust|pipe|muff
 
 const LIVERY = /livery|plastic|decal|graphic|sticker|bodywork|fairing/i
 
-const FINISH: Record<FinishId, { rough: number; metal: number; clear: number }> = {
-  gloss: { rough: 0.22, metal: 0, clear: 1 },
-  matte: { rough: 0.85, metal: 0, clear: 0 },
-  chrome: { rough: 0.12, metal: 0.8, clear: 1 },
-  holo: { rough: 0.18, metal: 0.5, clear: 1 },
+// Laminate on the printed areas: roughness, metalness, and flakes (0 none,
+// 1 gold, 2 holographic).
+const FINISH: Record<FinishId, { rough: number; metal: number; flake: number }> = {
+  gloss: { rough: 0.16, metal: 0, flake: 0 },
+  matte: { rough: 0.88, metal: 0, flake: 0 },
+  gold: { rough: 0.24, metal: 0.15, flake: 1 },
+  holo: { rough: 0.2, metal: 0.15, flake: 2 },
 }
+// Film under the print: 0 white, 1 neon (fluorescent), 2 chrome.
+const FILM: Record<FilmId, number> = { white: 0, neon: 1, chrome: 2 }
 
 const dracoUrl = 'https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/libs/draco/gltf/'
 
@@ -155,7 +159,8 @@ function makeProjector(): Projector {
       uWorld: { value: new THREE.Vector4(x0, x1, y0, y1) },
       uCam: { value: new THREE.Vector3(CAM_Z, NEAR, FAR) },
       uPlateRect: { value: new THREE.Vector3(1.02, 0.3, 0.27) },
-      uFinish: { value: new THREE.Vector3(0.22, 0, 1) },
+      uFinish: { value: new THREE.Vector3(0.16, 0, 0) },
+      uFilm: { value: 0 },
       uOn: { value: 0 },
       uPlastic: { value: new THREE.Color('#141414') },
     },
@@ -185,9 +190,12 @@ uniform sampler2D uSheetR, uSheetL, uPlate, uFender, uDepthR, uDepthL, uDepthF, 
 uniform vec4 uFenderRect;
 uniform vec4 uWorld;
 uniform vec3 uCam, uPlateRect, uFinish;
-uniform float uOn;
+uniform float uOn, uFilm;
 uniform vec3 uPlastic;
 float decalA = 0.0;
+vec3 decalRGB = vec3(0.0);
+float decalSat(vec3 c) { return max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b); }
+vec3 cdlHue(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
 // Distance from an ortho camera to the first surface it sees.
 float camDist(sampler2D d, vec2 uv) { return uCam.y + texture2D(d, uv).x * (uCam.z - uCam.y); }`,
       )
@@ -231,11 +239,55 @@ if (uOn > 0.5) {
     }
   }
   decalA = dec.a;
+  decalRGB = dec.rgb;
   diffuseColor.rgb = mix(diffuseColor.rgb, dec.rgb, decalA);
 }`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, uFinish.x, decalA);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, uFinish.y, decalA);')
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor = mix(metalnessFactor, uFinish.y, decalA);
+// Chrome film: light, unsaturated print shows the mirror base; colours get
+// a metallic sheen.
+if (uFilm > 1.5) {
+  float lum = dot(decalRGB, vec3(0.299, 0.587, 0.114));
+  float mirror = decalA * smoothstep(0.55, 0.92, lum) * (1.0 - decalSat(decalRGB));
+  metalnessFactor = mix(metalnessFactor, 1.0, max(mirror, decalA * 0.6));
+  roughnessFactor = mix(roughnessFactor, 0.14, mirror);
+}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+if (decalA > 0.0) {
+  vec3 Vd = normalize(vViewPosition);
+  // Neon film: saturated colours glow under daylight.
+  // Chrome: a studio this dark makes a perfect mirror look black, so the
+  // mirror areas also pick up a little of the soft light around the bike.
+  if (uFilm > 1.5) {
+    float lum = dot(decalRGB, vec3(0.299, 0.587, 0.114));
+    float mirror = decalA * smoothstep(0.55, 0.92, lum) * (1.0 - decalSat(decalRGB));
+    float facingC = max(dot(normal, Vd), 0.0);
+    totalEmissiveRadiance += vec3(0.62, 0.65, 0.7) * mirror * (0.25 + 0.35 * pow(1.0 - facingC, 2.0));
+  }
+  if (uFilm > 0.5 && uFilm < 1.5) totalEmissiveRadiance += decalRGB * decalA * smoothstep(0.35, 0.9, decalSat(decalRGB)) * 0.75;
+  // Flake laminate: tiny flakes facing random ways glint as the bike turns.
+  if (uFinish.z > 0.5) {
+    vec3 cell = floor(vDecalPos * 420.0);
+    float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float h2 = fract(h * 17.31 + 0.13);
+    vec3 fn = normalize(normal + (vec3(h, h2, fract(h * 7.7)) - 0.5) * 1.6);
+    float glint = pow(max(dot(fn, Vd), 0.0), 90.0) * step(0.72, h);
+    float facing = max(dot(normal, Vd), 0.0);
+    vec3 col = uFinish.z > 1.5 ? cdlHue(h2 + facing * 1.5) : vec3(1.0, 0.78, 0.32);
+    totalEmissiveRadiance += col * glint * decalA * 1.3;
+    // Holo: a faint rainbow sheen at grazing angles.
+    if (uFinish.z > 1.5) totalEmissiveRadiance += cdlHue(vDecalPos.x * 2.0 + facing * 2.0) * pow(1.0 - facing, 3.0) * decalA * 0.18;
+    else totalEmissiveRadiance += vec3(0.9, 0.7, 0.3) * pow(1.0 - facing, 3.0) * decalA * 0.08;
+  }
+}`,
+      )
   }
   m.customProgramCacheKey = () => `cdl-decal-${livery ? 1 : 0}`
   m.needsUpdate = true
@@ -696,9 +748,10 @@ export default function RealBike({ cfg, template, stock = false, badge }: { cfg:
   }, [root, partMap, bikeColors, template.model.url])
 
   useEffect(() => {
-    const f = FINISH[cfg.finish]
-    P.uniforms.uFinish.value.set(f.rough, f.metal, f.clear)
-  }, [cfg.finish, P])
+    const f = FINISH[cfg.finish] ?? FINISH.gloss
+    P.uniforms.uFinish.value.set(f.rough, f.metal, f.flake)
+    P.uniforms.uFilm.value = FILM[cfg.film ?? 'white'] ?? 0
+  }, [cfg.finish, cfg.film, P])
 
   useEffect(
     () => () => {

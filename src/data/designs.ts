@@ -1,4 +1,4 @@
-import { parsePaint } from '../lib/paint.js'
+import { paintColors, parsePaint } from '../lib/paint.js'
 import { parsePattern, PATTERNS } from './patterns.js'
 import type { FontId } from './fontIds.js'
 export type DesignId = 'factory' | 'sugar' | 'retro' | 'speedblock' | 'ysplit' | 'chrome' | 'claw' | 'checkmate' | 'tidal' | 'dune' | 'saguaro' | 'shamal' | 'falcon' | 'hex' | 'mirage' | 'camo' | 'clean' | 'blank'
@@ -135,6 +135,16 @@ export const SWATCHES: Swatch[] = [
 ]
 
 export const NEON_HEXES = new Set(SWATCHES.filter((s) => s.neon).map((s) => s.hex))
+
+// Whether a kit uses any neon colour anywhere (shared with checkout, so the
+// price matches). Takes a saved kit as plain data.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function kitUsesNeon(c: any): boolean {
+  const vals = (o: unknown) => (o && typeof o === 'object' ? Object.values(o) : [])
+  const r = c?.rider ?? {}
+  const all = [...vals(c?.colors), ...vals(c?.partColors), ...vals(c?.zones), ...vals(c?.kitDesign?.zones), ...vals(c?.kitDesign?.parts), r.numberColor, r.plateColor, r.frontPlateColor, r.nameColor, r.numberOutline, r.nameOutline, ...(Array.isArray(c?.layers) ? c.layers.flatMap((l: { fill?: unknown; outline?: unknown }) => [l?.fill, l?.outline]) : [])]
+  return all.filter((v): v is string => typeof v === 'string').flatMap(paintColors).some((h) => NEON_HEXES.has(h.toLowerCase()) || NEON_HEXES.has(h))
+}
 export const swatchName = (paint: string) => {
   const pt = parsePattern(paint)
   const q = parsePaint(paint)

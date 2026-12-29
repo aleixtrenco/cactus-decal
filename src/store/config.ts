@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import { bikeById, makeInfo } from '../data/bikes'
-import { designById, NEON_HEXES, type DesignId, type LogoSlot, type Palette } from '../data/designs'
+import { designById, kitUsesNeon, type DesignId, type LogoSlot, type Palette } from '../data/designs'
 import type { FontId, FontId as NumberFont } from '../data/fonts'
-import { paintColors, type Paint } from '../lib/paint'
-import type { ExtraId, FinishId, KitId, MaterialId, PriceInput } from '../data/pricing'
+import type { Paint } from '../lib/paint'
+import { normalizeFinish, type ExtraId, type FilmId, type FinishId, type KitId, type MaterialId, type PriceInput } from '../data/pricing'
 import { defaultZones, kitDesignById, type KitDesignChoice } from '../lib/kitDesigns'
 
 export type PlasticsId = 'oem' | 'white' | 'black'
@@ -76,6 +76,8 @@ export interface Layer {
   // device under `original` (see lib/originals.ts) for production.
   px?: [number, number]
   original?: string
+  // Image only: where our server stored it (shared designs, orders).
+  path?: string
   // Image only: picked from the logo library (its id).
   libraryId?: string
 }
@@ -131,7 +133,9 @@ export interface KitConfig {
   // How the customer moved, turned or resized those areas.
   zoneAdjust?: Partial<Record<string, { x: number; y: number; r: number; s: number }>>
   kit: KitId
+  // Laminate (finish) and the film it is printed on.
   finish: FinishId
+  film?: FilmId
   material: MaterialId
   extras: ExtraId[]
   notes: string
@@ -164,13 +168,13 @@ export const defaultConfig = (): KitConfig => {
 export const plasticsHex = (c: KitConfig) =>
   c.plastics === 'white' ? '#f4f4f2' : c.plastics === 'black' ? '#141414' : makeInfo(bikeById(c.bikeId).make).oem
 
-export const usesNeon = (c: KitConfig) =>
-  [...Object.values(c.colors), ...Object.values(c.partColors ?? {}), ...Object.values(c.zones ?? {}), ...Object.values(c.kitDesign?.zones ?? {}), ...Object.values(c.kitDesign?.parts ?? {}), c.rider.numberColor, c.rider.plateColor, c.rider.frontPlateColor ?? '', c.rider.nameColor, ...c.layers.map((l) => l.fill)].flatMap(paintColors).some((h) => NEON_HEXES.has(h))
+export const usesNeon = (c: KitConfig) => kitUsesNeon(c)
 
 export const priceInput = (c: KitConfig): PriceInput => ({
   kit: c.kit,
   bikeType: bikeById(c.bikeId).type,
   finish: c.finish,
+  film: c.film,
   material: c.material,
   extras: c.extras,
   usesNeon: usesNeon(c),
@@ -427,7 +431,7 @@ export function savedKit(): { at: number; config: KitConfig } | null {
     const v = JSON.parse(raw)
     if (!v?.config?.bikeId) return null
     const base = defaultConfig()
-    return { at: v.at, config: { ...base, ...v.config, colors: { ...base.colors, ...v.config.colors }, rider: { ...base.rider, ...v.config.rider } } }
+    return { at: v.at, config: { ...base, ...v.config, ...normalizeFinish(v.config.finish, v.config.film), colors: { ...base.colors, ...v.config.colors }, rider: { ...base.rider, ...v.config.rider } } }
   } catch {
     return null
   }
