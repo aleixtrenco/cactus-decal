@@ -79,6 +79,9 @@ Static preview build (no server, hash URLs): `VITE_HASH_ROUTER=1 npx vite build`
 
 ## Adding a base design
 
+**Easiest: Admin → Designs.** Upload the SVG, choose the bike template it is drawn on, tick the colours customers can change (the page finds them and shows how much of the drawing each covers; *Test the colour zones* paints each zone in a loud colour to check), name it and save. It shows in the configurator gallery straight away. Uploaded designs are stored in the Blob store (`library/`), and can be removed there. Designs can also be added as files, as below.
+
+
 1. Draw the design in Illustrator on one bike's cut-file template (for example the KTM SX 2023 template) and export it as SVG, same artboard as the template.
 2. Use one exact colour per colour zone (base, accent 1, accent 2, ...). Those colours are what customers can change; any other colour stays as drawn.
 3. Put the SVG in `public/designs/` and add an entry to `public/designs/index.json`: `id`, `name`, `blurb`, `tags` (colours/themes for the filters), `price` (extra AED, 0 = included), `popularity`, `bestseller`, `template` (the bike id of the template it was drawn on), `svg`, and `zones` (each with `id`, `label` and the exact `color` used in the SVG).
@@ -88,6 +91,9 @@ The design is cut along the template's cut lines. On other bikes each piece is f
 Bike colours (frame, rims, ...) are preview-only. Which materials of each 3D model they change is listed in `public/models/parts.json`.
 
 ## Logo library
+
+**Easiest: Admin → Logo library.** Pick a category (or name a new one), choose one or more SVG, PNG or JPG files (up to 2.5 MB each) and they appear for customers straight away; uploaded logos can be removed there. Logos can also be added as files, as below.
+
 
 Logos customers can pick are listed in `public/logos/index.json`, grouped in categories (`id`, `label`, `logos`). Each logo has an `id`, a `name` and a `src` (a file in `public/logos/`). SVG is best: it prints sharp at any size. Categories with no logos are shown as "coming soon". Only add logos you have the right to print.
 

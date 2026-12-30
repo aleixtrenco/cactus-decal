@@ -41,6 +41,8 @@ export interface KitDesign {
   zones: ZoneDef[]
   // Lettering colours that suit the design.
   rider?: { numberColor?: string; nameColor?: string }
+  // Only in this browser tab (Admin preview).
+  local?: boolean
 }
 
 // The design a kit uses and the customer's zone colours: for the whole kit,
@@ -60,16 +62,40 @@ interface DesignStore {
 export const useKitDesigns = create<DesignStore>(() => ({ designs: [], loaded: false, version: 0 }))
 
 let catalogue: Promise<KitDesign[]> | null = null
+// The designs in public/designs, then the ones uploaded in Admin (an
+// uploaded design replaces a built-in one with the same id).
 export function loadKitDesigns() {
-  catalogue ??= fetch(`${import.meta.env.BASE_URL}designs/index.json`)
-    .then((r) => (r.ok ? r.json() : []))
-    .catch(() => [])
-    .then((list: KitDesign[]) => {
-      const designs = Array.isArray(list) ? list : []
-      useKitDesigns.setState({ designs, loaded: true })
-      return designs
-    })
+  const json = (url: string) =>
+    fetch(url)
+      .then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : null))
+      .catch(() => null)
+  catalogue ??= Promise.all([json(`${import.meta.env.BASE_URL}designs/index.json`), json('/api/library?kind=designs')]).then(([built, uploaded]) => {
+    const up: KitDesign[] = Array.isArray(uploaded?.designs) ? uploaded.designs : []
+    const base: KitDesign[] = (Array.isArray(built) ? built : []).filter((d: KitDesign) => !up.some((u) => u.id === d.id))
+    // Designs added in this browser tab (Admin preview without a server).
+    const local = useKitDesigns.getState().designs.filter((d) => d.local)
+    const designs = [...base, ...up.filter((u) => !local.some((l) => l.id === u.id)), ...local]
+    useKitDesigns.setState({ designs, loaded: true })
+    return designs
+  })
   return catalogue
+}
+
+// Adds (or replaces) a design in this tab only, e.g. before it is saved, or
+// in the Admin preview where there is no server.
+export function putLocalDesign(d: KitDesign, svgText: string) {
+  svgs.set(d.svg, Promise.resolve(svgText))
+  forgetArt(d.id)
+  useKitDesigns.setState((s) => ({ designs: [...s.designs.filter((x) => x.id !== d.id), d], version: s.version + 1 }))
+}
+// Rendered pieces of a design are cached; a new version of it starts over.
+function forgetArt(id: string) {
+  for (const k of [...arts.keys()]) if (k.split('|')[1] === id) arts.delete(k)
+  for (const k of [...latest.keys()]) if (k.split('|')[1] === id) latest.delete(k)
+}
+export function dropDesign(id: string) {
+  forgetArt(id)
+  useKitDesigns.setState((s) => ({ designs: s.designs.filter((x) => x.id !== id) }))
 }
 
 export const kitDesignById = (id: string | undefined) => useKitDesigns.getState().designs.find((d) => d.id === id)
@@ -91,7 +117,7 @@ const svgs = new Map<string, Promise<string>>()
 const fetchSvg = (path: string) => {
   let p = svgs.get(path)
   if (!p) {
-    p = fetch(import.meta.env.BASE_URL + path.replace(/^\//, '')).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`Design ${path}: ${r.status}`))))
+    p = fetch(/^(blob:|data:|https?:)/.test(path) ? path : import.meta.env.BASE_URL + path.replace(/^\//, '')).then((r) => (r.ok ? r.text() : Promise.reject(new Error(`Design ${path}: ${r.status}`))))
     svgs.set(path, p)
     p.catch(() => svgs.delete(path))
   }

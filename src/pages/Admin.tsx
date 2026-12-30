@@ -4,6 +4,7 @@ import AppLink from '../components/AppLink'
 import { Header } from '../components/Chrome'
 import Icon from '../components/Icon'
 import ModelEditor from '../components/ModelEditor'
+import { DesignsAdmin, LogosAdmin } from '../components/AdminLibrary'
 import PieceMapper from '../components/PieceMapper'
 import { designPreview, LazyStage, ProofCanvas } from '../components/bits'
 import { BIKES, MAKES, bikeById, type Make } from '../data/bikes'
@@ -45,7 +46,7 @@ const blobToDataUrl = (b: Blob) =>
 export default function Admin() {
   const [pw, setPw] = useState(readPw)
   const [mode, setMode] = useState<Mode | null>(null)
-  const [tab, setTab] = useState<'templates' | 'orders'>('templates')
+  const [tab, setTab] = useState<'templates' | 'designs' | 'logos' | 'orders'>('templates')
 
   useEffect(() => {
     document.title = 'Admin · Cactus Decal Lab'
@@ -85,6 +86,12 @@ export default function Admin() {
                   <button className="chip" role="tab" aria-selected={tab === 'templates'} aria-pressed={tab === 'templates'} onClick={() => setTab('templates')}>
                     Bike templates
                   </button>
+                  <button className="chip" role="tab" aria-selected={tab === 'designs'} aria-pressed={tab === 'designs'} onClick={() => setTab('designs')}>
+                    Designs
+                  </button>
+                  <button className="chip" role="tab" aria-selected={tab === 'logos'} aria-pressed={tab === 'logos'} onClick={() => setTab('logos')}>
+                    Logo library
+                  </button>
                   <button className="chip" role="tab" aria-selected={tab === 'orders'} aria-pressed={tab === 'orders'} onClick={() => setTab('orders')}>
                     Orders & print files
                   </button>
@@ -96,7 +103,10 @@ export default function Admin() {
                   real once the site is deployed with storage connected.
                 </p>
               )}
-              {tab === 'templates' ? <Templates pw={pw} mode={mode} /> : <Orders pw={pw} mode={mode} />}
+              {tab === 'templates' && <Templates pw={pw} mode={mode} />}
+              {tab === 'designs' && <DesignsAdmin pw={pw} mode={mode} />}
+              {tab === 'logos' && <LogosAdmin pw={pw} mode={mode} />}
+              {tab === 'orders' && <Orders pw={pw} mode={mode} />}
             </>
           )}
         </div>

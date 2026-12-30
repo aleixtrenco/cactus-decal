@@ -194,4 +194,4 @@ export function lowResLayers(layers: Layer[], template: BikeTemplate | undefined
 
 // A site file (logo library, designs) as a URL that also works under a
 // sub-path; data: and full URLs stay as they are.
-export const assetUrl = (src: string) => (/^(data:|https?:)/.test(src) ? src : import.meta.env.BASE_URL + src.replace(/^\//, ''))
+export const assetUrl = (src: string) => (/^(data:|blob:|https?:)/.test(src) ? src : import.meta.env.BASE_URL + src.replace(/^\//, ''))

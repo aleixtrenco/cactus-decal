@@ -5,6 +5,7 @@ import { PATTERN_IDS, PATTERNS, parsePattern, patternPaint } from '../data/patte
 import { kitDesignById, loadKitDesigns, useKitDesigns, zonesForPanel, type KitDesign } from '../lib/kitDesigns'
 import { firstColor, paintCss, type Paint } from '../lib/paint'
 import { useTemplates } from '../lib/templates'
+import { assetUrl } from '../lib/placement'
 import { formatAED } from '../data/pricing'
 import { useConfig, type LayerPanel } from '../store/config'
 import ColorField from './ColorField'
@@ -70,7 +71,7 @@ export function DesignGallery({ onDone }: { onDone?: () => void }) {
         {shown.map((d) => (
           <button key={d.id} className="design-tile" aria-pressed={current === d.id} onClick={() => pick(d.id)}>
             <span className="design-thumb">
-              <img src={import.meta.env.BASE_URL + d.svg.replace(/^\//, '')} alt="" loading="lazy" />
+              <img src={assetUrl(d.svg)} alt="" loading="lazy" />
               {d.bestseller && <em className="badge">Bestseller</em>}
             </span>
             <span className="design-meta">
@@ -103,7 +104,7 @@ export function BaseDesign() {
     <div className="group">
       <div className="group-label">Base design</div>
       <div className="base-design">
-        {d ? <img src={import.meta.env.BASE_URL + d.svg.replace(/^\//, '')} alt="" /> : <span className="design-thumb blank" aria-hidden="true" />}
+        {d ? <img src={assetUrl(d.svg)} alt="" /> : <span className="design-thumb blank" aria-hidden="true" />}
         <div>
           <b>{d?.name ?? 'Blank kit'}</b>
           <small>{d?.blurb ?? 'Colour the parts and add your own shapes, text and logos.'}</small>

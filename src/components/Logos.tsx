@@ -1,40 +1,22 @@
 import { useEffect, useState } from 'react'
-import { create } from 'zustand'
+import { loadLogoLibrary, useLogoLibrary, type LibraryLogo } from '../lib/logoLibrary'
 import { assetUrl, imageDpi, logoSpots, LOW_DPI, OK_DPI, placeOnSpot, printedHeightMm, type SpotMap } from '../lib/placement'
 import { useTemplates } from '../lib/templates'
 import { useConfig, type Layer } from '../store/config'
 
 // ---------- Logo library (public/logos/index.json) ----------
 
-export interface LibraryLogo {
-  id: string
-  name: string
-  src: string
-}
-interface Category {
-  id: string
-  label: string
-  logos: LibraryLogo[]
-}
-
-const useLibrary = create<{ cats: Category[] }>(() => ({ cats: [] }))
-let loading: Promise<void> | null = null
-const loadLibrary = () =>
-  (loading ??= fetch(`${import.meta.env.BASE_URL}logos/index.json`)
-    .then((r) => (r.ok ? r.json() : []))
-    .catch(() => [])
-    .then((cats: Category[]) => useLibrary.setState({ cats: Array.isArray(cats) ? cats : [] })))
-
+export type { LibraryLogo }
 
 export function LogoLibrary({ onPick }: { onPick: (logo: LibraryLogo) => void }) {
-  const cats = useLibrary((s) => s.cats)
+  const cats = useLogoLibrary((s) => s.cats)
   const [cat, setCat] = useState<string | null>(null)
   useEffect(() => {
-    loadLibrary()
+    loadLogoLibrary()
   }, [])
   const filled = cats.filter((c) => c.logos.length)
   const current = filled.find((c) => c.id === cat) ?? filled[0]
-  const soon = cats.filter((c) => !c.logos.length)
+  const soon = cats.filter((c) => !c.logos.length && !filled.some((f) => f.label.toLowerCase() === c.label.toLowerCase()))
   return (
     <div className="logo-library">
       <div className="chips lib-cats" role="tablist" aria-label="Logo categories">
