@@ -512,7 +512,18 @@ export function loadTemplates() {
       const res = await fetch('/api/templates')
       if (!res.ok || !res.headers.get('content-type')?.includes('json')) return
       const data = await res.json()
-      if (Array.isArray(data.templates)) useTemplates.getState().setAll(data.templates.filter(isTemplate))
+      if (Array.isArray(data.templates)) {
+        // A template published in Admin wins, except where the bundled copy
+        // of the same file is newer (fixed piece labels or 3D placement):
+        // then its pieces and 3D setup are used with the published file.
+        const bundled = useTemplates.getState().templates
+        const newer = (t: BikeTemplate) => {
+          const b = bundled[t.bikeId]
+          if (!b || b.fileName !== t.fileName || b.pieces.length !== t.pieces.length || !(Date.parse(b.updatedAt) > Date.parse(t.updatedAt))) return t
+          return { ...t, pieces: b.pieces, model: b.model ?? t.model }
+        }
+        useTemplates.getState().setAll(data.templates.filter(isTemplate).map(newer))
+      }
     } catch {
       /* no API available (static preview) */
     }
